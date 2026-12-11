@@ -433,6 +433,12 @@ export interface DiagnosticRuleSet {
     reportIncompatibleUnannotatedOverride: DiagnosticLevel;
     reportInvalidAbstractMethod: DiagnosticLevel;
     reportSelfClsDefault: DiagnosticLevel;
+
+    // pyrighter rules (https://github.com/forge-ci/pyrighter):
+    reportSysPathMutation: DiagnosticLevel;
+    reportDictRecord: DiagnosticLevel;
+    reportTupleRecord: DiagnosticLevel;
+    reportStringlyTyped: DiagnosticLevel;
     allowedUntypedLibraries: string[];
 }
 
@@ -567,6 +573,10 @@ export function getDiagLevelDiagnosticRules() {
         DiagnosticRule.reportIncompatibleUnannotatedOverride,
         DiagnosticRule.reportInvalidAbstractMethod,
         DiagnosticRule.reportSelfClsDefault,
+        DiagnosticRule.reportSysPathMutation,
+        DiagnosticRule.reportDictRecord,
+        DiagnosticRule.reportTupleRecord,
+        DiagnosticRule.reportStringlyTyped,
     ];
 }
 
@@ -706,6 +716,10 @@ export function getOffDiagnosticRuleSet(): DiagnosticRuleSet {
         reportIncompatibleUnannotatedOverride: 'none',
         reportInvalidAbstractMethod: 'none',
         reportSelfClsDefault: 'none',
+        reportSysPathMutation: 'none',
+        reportDictRecord: 'none',
+        reportTupleRecord: 'none',
+        reportStringlyTyped: 'none',
         allowedUntypedLibraries: [],
     };
 
@@ -826,6 +840,10 @@ export function getBasicDiagnosticRuleSet(): DiagnosticRuleSet {
         reportIncompatibleUnannotatedOverride: 'none',
         reportInvalidAbstractMethod: 'none',
         reportSelfClsDefault: 'none',
+        reportSysPathMutation: 'none',
+        reportDictRecord: 'none',
+        reportTupleRecord: 'none',
+        reportStringlyTyped: 'none',
         reportEmptyAbstractUsage: 'none',
         allowedUntypedLibraries: [],
     };
@@ -947,6 +965,10 @@ export function getStandardDiagnosticRuleSet(): DiagnosticRuleSet {
         reportIncompatibleUnannotatedOverride: 'none',
         reportInvalidAbstractMethod: 'none',
         reportSelfClsDefault: 'none',
+        reportSysPathMutation: 'none',
+        reportDictRecord: 'none',
+        reportTupleRecord: 'none',
+        reportStringlyTyped: 'none',
         reportEmptyAbstractUsage: 'none',
         allowedUntypedLibraries: [],
     };
@@ -1067,6 +1089,10 @@ export const getRecommendedDiagnosticRuleSet = (): DiagnosticRuleSet => ({
     reportIncompatibleUnannotatedOverride: 'none', // TODO: change to error when we're confident there's no performance issues with this rule
     reportInvalidAbstractMethod: 'warning',
     reportSelfClsDefault: 'warning',
+    reportSysPathMutation: 'none',
+    reportDictRecord: 'none',
+    reportTupleRecord: 'none',
+    reportStringlyTyped: 'none',
     reportEmptyAbstractUsage: 'warning',
     allowedUntypedLibraries: [],
 });
@@ -1184,6 +1210,10 @@ export const getAllDiagnosticRuleSet = (): DiagnosticRuleSet => ({
     reportIncompatibleUnannotatedOverride: 'error',
     reportInvalidAbstractMethod: 'error',
     reportSelfClsDefault: 'error',
+    reportSysPathMutation: 'none',
+    reportDictRecord: 'none',
+    reportTupleRecord: 'none',
+    reportStringlyTyped: 'none',
     reportEmptyAbstractUsage: 'error',
     allowedUntypedLibraries: [],
 });
@@ -1302,6 +1332,10 @@ export function getStrictDiagnosticRuleSet(): DiagnosticRuleSet {
         reportIncompatibleUnannotatedOverride: 'none',
         reportInvalidAbstractMethod: 'none',
         reportSelfClsDefault: 'none',
+        reportSysPathMutation: 'none',
+        reportDictRecord: 'none',
+        reportTupleRecord: 'none',
+        reportStringlyTyped: 'none',
         reportEmptyAbstractUsage: 'none',
         allowedUntypedLibraries: [],
     };
@@ -1311,7 +1345,19 @@ export function getStrictDiagnosticRuleSet(): DiagnosticRuleSet {
 
 export const allDiagnosticCategories = ['none', 'hint', 'information', 'warning', 'error'] as const;
 
-export const allTypeCheckingModes = ['off', 'basic', 'standard', 'strict', 'recommended', 'all'] as const;
+/**
+ * pyrighter's default mode: everything in "recommended", plus the pyrighter rules as errors.
+ * the pyrighter rules are off in every upstream mode so existing basedpyright configs behave the same.
+ */
+export const getPyrighterDiagnosticRuleSet = (): DiagnosticRuleSet => ({
+    ...getRecommendedDiagnosticRuleSet(),
+    reportSysPathMutation: 'error',
+    reportDictRecord: 'error',
+    reportTupleRecord: 'error',
+    reportStringlyTyped: 'error',
+});
+
+export const allTypeCheckingModes = ['off', 'basic', 'standard', 'strict', 'recommended', 'all', 'pyrighter'] as const;
 
 export function matchFileSpecs(configOptions: ConfigOptions, uri: Uri, isFile = true) {
     for (const includeSpec of configOptions.include) {
@@ -1511,6 +1557,10 @@ export class ConfigOptions {
     }
 
     static getDiagnosticRuleSet(typeCheckingMode?: TypeCheckingMode): DiagnosticRuleSet {
+        if (typeCheckingMode === 'pyrighter') {
+            return getPyrighterDiagnosticRuleSet();
+        }
+
         if (typeCheckingMode === 'recommended') {
             return getRecommendedDiagnosticRuleSet();
         }
@@ -2220,13 +2270,13 @@ export class ConfigOptions {
 }
 
 /**
- * {@link ConfigOptions} except it defaults to typeCheckingMode=recommended. this is a separate subclass to
+ * {@link ConfigOptions} except it defaults to typeCheckingMode=pyrighter. this is a separate subclass to
  * preserve the behavior of the original in tests and anything else that i'm too scared to touch
  */
 export class BasedConfigOptions extends ConfigOptions {
     static override getDiagnosticRuleSet(typeCheckingMode?: TypeCheckingMode): DiagnosticRuleSet {
         if (typeCheckingMode === undefined) {
-            return getRecommendedDiagnosticRuleSet();
+            return getPyrighterDiagnosticRuleSet();
         }
         return super.getDiagnosticRuleSet(typeCheckingMode);
     }

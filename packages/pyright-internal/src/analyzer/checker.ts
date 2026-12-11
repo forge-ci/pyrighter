@@ -109,6 +109,7 @@ import { getRelativeModuleName, getTopLevelImports } from './importStatementUtil
 import { getParamListDetails } from './parameterUtils';
 import * as ParseTreeUtils from './parseTreeUtils';
 import { ParseTreeWalker } from './parseTreeWalker';
+import { PyrighterChecker } from './pyrighterChecker';
 import { validateClassPattern } from './patternMatching';
 import { isMethodOnlyProtocol, isProtocolUnsafeOverlap } from './protocols';
 import { Scope, ScopeType } from './scope';
@@ -297,6 +298,9 @@ export class Checker extends ParseTreeWalker {
         this._reportUnusedMultipartImports();
 
         this._reportDuplicateImports();
+
+        // pyrighter: see PYRIGHTER_PATCHES.md
+        PyrighterChecker.check(this._evaluator, this._fileInfo, this._moduleNode);
     }
 
     override walk(node: ParseNode) {

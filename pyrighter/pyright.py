@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from basedpyright.run_node import run
+from pyrighter.run_node import run
 
 
 def main():

@@ -843,7 +843,7 @@ export class AnalyzerService {
             configFilePath ?? pyprojectFilePath,
             !configFilePath ? pyprojectFilePath?.getDirectory() : undefined
         );
-        configOptions.initializeTypeCheckingMode('recommended');
+        configOptions.initializeTypeCheckingMode('pyrighter');
         if (configs && configs.length > 0) {
             // Then we apply the config file settings. This can update the
             // the typeCheckingMode.
@@ -1358,6 +1358,10 @@ export class AnalyzerService {
                 const configObj = parse(fileContents);
                 if (configObj && 'tool' in configObj) {
                     const toml = configObj.tool as Record<string, object>;
+                    // pyrighter: [tool.pyrighter] wins; [tool.basedpyright] / [tool.pyright] are fallbacks
+                    if (toml.pyrighter) {
+                        return toml.pyrighter;
+                    }
                     if (toml.basedpyright && toml.pyright) {
                         throw new Error(
                             'Pyproject file cannot have both `pyright` and `basedpyright` sections. pick one'
@@ -1375,7 +1379,7 @@ export class AnalyzerService {
             }
 
             this._console.info(
-                `Pyproject file "${pyprojectPath.toUserVisibleString()}" has no "[tool.basedpyright]" section.`
+                `Pyproject file "${pyprojectPath.toUserVisibleString()}" has no "[tool.pyrighter]" (or "[tool.basedpyright]") section.`
             );
             return undefined;
         });

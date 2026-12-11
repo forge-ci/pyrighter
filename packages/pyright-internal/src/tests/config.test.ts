@@ -420,7 +420,7 @@ describe(`config test'}`, () => {
             configOptions.initializeFromJson(json, cwd, sp, new NoAccessHost());
 
             assert.deepStrictEqual(console.errors, [
-                'invalid "typeCheckingMode" value: "asdf". expected: "off", "basic", "standard", "strict", "recommended", or "all"',
+                'invalid "typeCheckingMode" value: "asdf". expected: "off", "basic", "standard", "strict", "recommended", "all", or "pyrighter"',
             ]);
         });
         test('unknown value in execution environments', () => {
@@ -582,7 +582,7 @@ describe(`config test'}`, () => {
             'src/tests/samples/project_with_invalid_option_value_in_pyproject_toml'
         );
         assert.deepStrictEqual(consoleErrors, [
-            'invalid "typeCheckingMode" value: "asdf". expected: "off", "basic", "standard", "strict", "recommended", or "all"',
+            'invalid "typeCheckingMode" value: "asdf". expected: "off", "basic", "standard", "strict", "recommended", "all", or "pyrighter"',
         ]);
         assert(!analysisResult?.fatalErrorOccurred);
     });

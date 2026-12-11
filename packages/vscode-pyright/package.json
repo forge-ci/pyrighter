@@ -1833,6 +1833,74 @@
                                 false
                             ]
                         },
+                        "reportSysPathMutation": {
+                            "type": [
+                                "string",
+                                "boolean"
+                            ],
+                            "description": "Diagnostics for mutating `sys.path` or calling `site.addsitedir` (pyrighter)",
+                            "default": "none",
+                            "enum": [
+                                "none",
+                                "hint",
+                                "information",
+                                "warning",
+                                "error",
+                                true,
+                                false
+                            ]
+                        },
+                        "reportDictRecord": {
+                            "type": [
+                                "string",
+                                "boolean"
+                            ],
+                            "description": "Diagnostics for dicts used as records instead of a frozen dataclass (pyrighter)",
+                            "default": "none",
+                            "enum": [
+                                "none",
+                                "hint",
+                                "information",
+                                "warning",
+                                "error",
+                                true,
+                                false
+                            ]
+                        },
+                        "reportTupleRecord": {
+                            "type": [
+                                "string",
+                                "boolean"
+                            ],
+                            "description": "Diagnostics for fixed-length tuples used as records instead of a frozen dataclass (pyrighter)",
+                            "default": "none",
+                            "enum": [
+                                "none",
+                                "hint",
+                                "information",
+                                "warning",
+                                "error",
+                                true,
+                                false
+                            ]
+                        },
+                        "reportStringlyTyped": {
+                            "type": [
+                                "string",
+                                "boolean"
+                            ],
+                            "description": "Diagnostics for a `str` compared against several string literals instead of an `enum.StrEnum` (pyrighter)",
+                            "default": "none",
+                            "enum": [
+                                "none",
+                                "hint",
+                                "information",
+                                "warning",
+                                "error",
+                                true,
+                                false
+                            ]
+                        },
                         "reportEmptyAbstractUsage": {
                             "type": [
                                 "string",
@@ -1871,14 +1939,15 @@
                 },
                 "basedpyright.analysis.typeCheckingMode": {
                     "type": "string",
-                    "default": "recommended",
+                    "default": "pyrighter",
                     "enum": [
                         "off",
                         "basic",
                         "standard",
                         "strict",
                         "recommended",
-                        "all"
+                        "all",
+                        "pyrighter"
                     ],
                     "description": "Defines the default rule set for type checking.",
                     "scope": "resource"
