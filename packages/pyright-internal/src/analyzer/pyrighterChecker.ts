@@ -91,10 +91,7 @@ interface StringComparisonGroup {
 export class PyrighterChecker extends ParseTreeWalker {
     private readonly _stringComparisons = new Map<string, StringComparisonGroup>();
 
-    private constructor(
-        private readonly _evaluator: TypeEvaluator,
-        private readonly _fileInfo: AnalyzerFileInfo
-    ) {
+    private constructor(private readonly _evaluator: TypeEvaluator, private readonly _fileInfo: AnalyzerFileInfo) {
         super();
     }
 
@@ -112,10 +109,6 @@ export class PyrighterChecker extends ParseTreeWalker {
         const checker = new PyrighterChecker(evaluator, fileInfo);
         checker.walk(moduleNode);
         checker._reportStringlyTyped();
-    }
-
-    private get _rules() {
-        return this._fileInfo.diagnosticRuleSet;
     }
 
     // ---------------------------------------------------------------- visitors
@@ -226,6 +219,10 @@ export class PyrighterChecker extends ParseTreeWalker {
             }
         }
         return true;
+    }
+
+    private get _rules() {
+        return this._fileInfo.diagnosticRuleSet;
     }
 
     // ---------------------------------------------------------------- reportSysPathMutation
