@@ -1319,7 +1319,7 @@ describe(`Basic language server tests`, () => {
             assert(info.notifications.length === 1);
             assert(
                 info.notifications[0].message ===
-                    'invalid "typeCheckingMode" value: "asdf". expected: "off", "basic", "standard", "strict", "recommended", or "all"'
+                    'invalid "typeCheckingMode" value: "asdf". expected: "off", "basic", "standard", "strict", "recommended", "all", or "pyrighter"'
             );
         });
 
