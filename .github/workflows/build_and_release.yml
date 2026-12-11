@@ -118,7 +118,7 @@ jobs:
         run: uv build --config-setting regenerate_docstubs=false
 
       - name: smoke test the wheel
-        run: uvx --from "$(ls dist/pyrighter-*.whl)" pyrighter --version | grep "more right than pyright"
+        run: uv tool run --from "$(ls dist/pyrighter-*.whl)" pyrighter --version | grep "more right than pyright"
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
