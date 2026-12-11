@@ -119,7 +119,7 @@ export abstract class RealLanguageServer extends LanguageServerBase {
             disableLanguageServices: false,
             disableTaggedHints: false,
             disableOrganizeImports: false,
-            typeCheckingMode: 'recommended',
+            typeCheckingMode: 'pyrighter',
             diagnosticSeverityOverrides: {},
             logLevel: LogLevel.Info,
             autoImportCompletions: true,

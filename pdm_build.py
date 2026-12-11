@@ -28,7 +28,7 @@ class Hook(BuildHookInterface):
         if context.target not in {"editable", "wheel"}:
             return
         npm_package_dir = Path("packages/pyright")
-        pypi_package_dir = Path("basedpyright")
+        pypi_package_dir = Path("pyrighter")
         dist_dir = Path("dist")
         package_json = "package.json"
         npm_script_paths = cast(PackageJson, loads((npm_package_dir / package_json).read_text()))[

@@ -580,6 +580,26 @@
       "title": "Controls reporting diagnostics for providing a default value for a `self` or `cls` parameter",
       "default": "none"
     },
+    "reportSysPathMutation": {
+      "$ref": "#/definitions/diagnostic",
+      "title": "Controls reporting of `sys.path` / `site.addsitedir` mutation (pyrighter)",
+      "default": "none"
+    },
+    "reportDictRecord": {
+      "$ref": "#/definitions/diagnostic",
+      "title": "Controls reporting of dicts used as records instead of a frozen dataclass (pyrighter)",
+      "default": "none"
+    },
+    "reportTupleRecord": {
+      "$ref": "#/definitions/diagnostic",
+      "title": "Controls reporting of fixed-length tuples used as records instead of a frozen dataclass (pyrighter)",
+      "default": "none"
+    },
+    "reportStringlyTyped": {
+      "$ref": "#/definitions/diagnostic",
+      "title": "Controls reporting of a `str` compared against several string literals instead of an `enum.StrEnum` (pyrighter)",
+      "default": "none"
+    },
     "reportEmptyAbstractUsage": {
       "$ref": "#/definitions/diagnostic",
       "title": "Controls reporting of attempted instantiation of an empty abstract class",
@@ -646,10 +666,11 @@
         "standard",
         "strict",
         "recommended",
-        "all"
+        "all",
+        "pyrighter"
       ],
       "title": "Specifies the default rule set to use for type checking",
-      "default": "recommended"
+      "default": "pyrighter"
     },
     "useLibraryCodeForTypes": {
       "type": "boolean",
@@ -985,6 +1006,18 @@
     },
     "reportSelfClsDefault": {
       "$ref": "#/definitions/reportSelfClsDefault"
+    },
+    "reportSysPathMutation": {
+      "$ref": "#/definitions/reportSysPathMutation"
+    },
+    "reportDictRecord": {
+      "$ref": "#/definitions/reportDictRecord"
+    },
+    "reportTupleRecord": {
+      "$ref": "#/definitions/reportTupleRecord"
+    },
+    "reportStringlyTyped": {
+      "$ref": "#/definitions/reportStringlyTyped"
     },
     "reportEmptyAbstractUsage": {
       "$ref": "#/definitions/reportEmptyAbstractUsage"
@@ -1368,6 +1401,18 @@
           },
           "reportSelfClsDefault": {
             "$ref": "#/definitions/reportSelfClsDefault"
+          },
+          "reportSysPathMutation": {
+            "$ref": "#/definitions/reportSysPathMutation"
+          },
+          "reportDictRecord": {
+            "$ref": "#/definitions/reportDictRecord"
+          },
+          "reportTupleRecord": {
+            "$ref": "#/definitions/reportTupleRecord"
+          },
+          "reportStringlyTyped": {
+            "$ref": "#/definitions/reportStringlyTyped"
           },
           "extraPaths": {
             "$ref": "#/definitions/extraPaths"

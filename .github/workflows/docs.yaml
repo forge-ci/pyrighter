@@ -4,11 +4,10 @@ name: docs
 
 permissions: {}
 
+# pyrighter: upstream deployed basedpyright's docs site on every push. disabled until pyrighter has its own
+# docs site, so this fork never publishes docs under basedpyright's name (see PYRIGHTER_PATCHES.md).
 on:
-  push:
-    branches: ['main']
-    tags:
-      - '*'
+  workflow_dispatch:
 
 # Allow only one concurrent deployment, skipping runs queued between the run in-progress and latest queued.
 # However, do NOT cancel in-progress runs as we want to allow these production deployments to complete.

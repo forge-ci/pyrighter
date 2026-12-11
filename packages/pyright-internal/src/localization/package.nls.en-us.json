@@ -1842,7 +1842,13 @@
         "unannotatedClassAttribute": "Type annotation for attribute `{name}` is required because this class is not decorated with `@final`",
         "explicitAny": "Type `Any` is not allowed",
         "reportInvalidAbstractMethod": "`@abstractmethod` decorator is not allowed because this class is not abstract. Add `ABC` to its base classes or use `metaclass=ABCMeta`",
-        "reportSelfClsDefault": "Parameter \"{name}\" must not have a default value"
+        "reportSelfClsDefault": "Parameter \"{name}\" must not have a default value",
+        "reportSysPathMutation": "Do not modify `sys.path`: make the code a real package and run it with `uv run` / `uvx` instead",
+        "reportDictRecord": "Dict used as a record: `{type}`. Use a frozen `@dataclass` instead",
+        "reportDictRecordLiteral": "Dict literal with fixed string keys used as a record. Use a frozen `@dataclass` instead",
+        "reportTupleRecord": "Fixed-length tuple used as a record: `{type}`. Use a frozen `@dataclass` (or `tuple[X, ...]` for a sequence) instead",
+        "reportTupleRecordUnpack": "Unpacking `{name}()`, which returns the record tuple `{type}`. Return a frozen `@dataclass` instead",
+        "reportStringlyTyped": "`{name}` is compared against the string literals {values}. Use an `enum.StrEnum` instead"
     },
     "DiagnosticAddendum": {
         "annotatedNotAllowed": {

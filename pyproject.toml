@@ -1,9 +1,10 @@
 [project]
-name = "basedpyright"
-description = "static type checking for Python (but based)"
+name = "pyrighter"
+description = "More right than pyright: a stricter basedpyright fork so coding agents write better Python"
 dynamic = ["version"]
 authors = [
-    { name = "detachhead", email = "detachhead@users.noreply.github.com" },
+    { name = "forge-ci" },
+    { name = "detachhead (basedpyright)", email = "detachhead@users.noreply.github.com" },
 ]
 readme = "README.md"
 classifiers = [
@@ -52,11 +53,12 @@ requires = [
 ]
 
 [project.urls]
-repository = "https://github.com/detachhead/basedpyright"
+repository = "https://github.com/forge-ci/pyrighter"
+upstream = "https://github.com/detachhead/basedpyright"
 
 [project.scripts]
-basedpyright = 'basedpyright.pyright:main'
-basedpyright-langserver = 'basedpyright.langserver:main'
+pyrighter = 'pyrighter.pyright:main'
+pyrighter-langserver = 'pyrighter.langserver:main'
 
 
 [tool.uv]
@@ -68,7 +70,7 @@ mike = { git = "https://github.com/squidfunk/mike.git" }
 
 [tool.pdm.version]
 source = "call"
-getter = "build.py_old.version:get"
+getter = "build.py_old.version:get_pyrighter"
 
 [tool.pdm.build]
 excludes = ["tests/", "pdm_build.py"]
@@ -192,7 +194,7 @@ max-line-length = 200
 pythonVersion = "3.10"
 # https://github.com/DetachHead/basedpyright/issues/31
 ignore = [
-    "basedpyright/dist",
+    "pyrighter/dist",
     "packages",
     "docstubs",
     "node_modules",
@@ -200,7 +202,7 @@ ignore = [
     "mypy_primer/build",
 ]
 exclude = [
-    "basedpyright/dist",
+    "pyrighter/dist",
     "packages",
     "docstubs",
     "node_modules",

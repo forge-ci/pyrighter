@@ -340,6 +340,16 @@ export namespace Localizer {
             );
         export const reportSelfClsDefault = () =>
             new ParameterizedString<{ name: string }>(getRawString('Diagnostic.reportSelfClsDefault'));
+        export const reportSysPathMutation = () => getRawString('Diagnostic.reportSysPathMutation');
+        export const reportDictRecord = () =>
+            new ParameterizedString<{ type: string }>(getRawString('Diagnostic.reportDictRecord'));
+        export const reportDictRecordLiteral = () => getRawString('Diagnostic.reportDictRecordLiteral');
+        export const reportTupleRecord = () =>
+            new ParameterizedString<{ type: string }>(getRawString('Diagnostic.reportTupleRecord'));
+        export const reportTupleRecordUnpack = () =>
+            new ParameterizedString<{ name: string; type: string }>(getRawString('Diagnostic.reportTupleRecordUnpack'));
+        export const reportStringlyTyped = () =>
+            new ParameterizedString<{ name: string; values: string }>(getRawString('Diagnostic.reportStringlyTyped'));
         export const codeTooComplexToAnalyze = () => getRawString('Diagnostic.codeTooComplexToAnalyze');
         export const collectionAliasInstantiation = () =>
             new ParameterizedString<{ type: string; alias: string }>(

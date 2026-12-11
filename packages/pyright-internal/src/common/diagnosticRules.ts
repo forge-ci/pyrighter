@@ -122,4 +122,10 @@ export enum DiagnosticRule {
     reportIncompatibleUnannotatedOverride = 'reportIncompatibleUnannotatedOverride',
     reportInvalidAbstractMethod = 'reportInvalidAbstractMethod',
     reportSelfClsDefault = 'reportSelfClsDefault',
+
+    // pyrighter rules:
+    reportSysPathMutation = 'reportSysPathMutation',
+    reportDictRecord = 'reportDictRecord',
+    reportTupleRecord = 'reportTupleRecord',
+    reportStringlyTyped = 'reportStringlyTyped',
 }

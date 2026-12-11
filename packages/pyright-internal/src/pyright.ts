@@ -53,7 +53,8 @@ import { Position, Range, isEmptyRange } from './common/textRange';
 import { Uri } from './common/uri/uri';
 import { getFileSpec, tryStat } from './common/uri/uriUtils';
 import { PyrightFileSystem } from './pyrightFileSystem';
-import { toolName } from './constants';
+import { slogan, toolName } from './constants';
+import pyrighterVersion from './pyrighterVersion.json';
 import version from './version.json';
 import * as core from '@actions/core';
 import * as command from '@actions/core/lib/command';
@@ -1269,6 +1270,7 @@ function printTypeCompletenessReportText(results: PyrightJsonResults, verboseOut
 }
 
 function printUsage() {
+    console.info(`${toolName} - ${slogan}`);
     console.info(
         'Usage: ' +
             toolName +
@@ -1294,7 +1296,7 @@ function printUsage() {
             '  -v,--venvpath <DIRECTORY>          Directory that contains virtual environments\n' +
             '  --verbose                          Emit verbose diagnostics\n' +
             '  --verifytypes <PACKAGE>            Verify type completeness of a py.typed package\n' +
-            '  --version                          Print Pyright version and exit\n' +
+            '  --version                          Print pyrighter version and exit\n' +
             '  --warnings                         Use exit code of 1 if warnings are reported\n' +
             '  -w,--watch                         Continue to run and watch for changes\n' +
             '  -                                  Read files from stdin\n'
@@ -1302,7 +1304,7 @@ function printUsage() {
 }
 
 function printVersion(console: ConsoleInterface) {
-    console.info(`${toolName} ${version}`);
+    console.info(`${toolName} ${pyrighterVersion} (basedpyright ${version}) - ${slogan}`);
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     console.info(`based on pyright ${require('../package.json').version}`);
 }
