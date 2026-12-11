@@ -151,8 +151,8 @@ packages/pyright-internal/src/tests/benchmarks/.generated/
 /.venv*/
 
 # files from the npm package copied into the basedpyright pypi package
-basedpyright/*.js
-basedpyright/package.json
+pyrighter/*.js
+pyrighter/package.json
 
 # typeshed stubs with docstrings
 docstubs

@@ -194,7 +194,7 @@ max-line-length = 200
 pythonVersion = "3.10"
 # https://github.com/DetachHead/basedpyright/issues/31
 ignore = [
-    "basedpyright/dist",
+    "pyrighter/dist",
     "packages",
     "docstubs",
     "node_modules",
@@ -202,7 +202,7 @@ ignore = [
     "mypy_primer/build",
 ]
 exclude = [
-    "basedpyright/dist",
+    "pyrighter/dist",
     "packages",
     "docstubs",
     "node_modules",

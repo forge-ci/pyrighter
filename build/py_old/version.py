@@ -6,7 +6,9 @@ from pathlib import Path
 from typing import cast
 
 version_file = Path(__file__).parents[2] / "packages/pyright-internal/src/version.json"
-pyrighter_version_file = Path(__file__).parents[2] / "packages/pyright-internal/src/pyrighterVersion.json"
+pyrighter_version_file = (
+    Path(__file__).parents[2] / "packages/pyright-internal/src/pyrighterVersion.json"
+)
 
 
 def get() -> str:
