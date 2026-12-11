@@ -70,6 +70,11 @@ jobs:
 
       - run: ./gg.cmd uv sync
 
+      # pyrighter: prove the latest release on PyPI installs and runs on every OS (`uvx pyrighter --version`)
+      - name: smoke test the published pyrighter from PyPI
+        shell: bash
+        run: ./gg.cmd uv tool run --refresh pyrighter --version | tee pypi-version.txt && grep -q "more right than pyright" pypi-version.txt
+
       # ideally we would do the same thing with ./node_modules/.bin to ensure that the version of node from nodejs-wheel
       # is always used, but it seems to be impossible to prevent github actions from using its own node version
       # currently commented out because this doesn't work on macos, see https://github.com/eirikb/gg/issues/289
