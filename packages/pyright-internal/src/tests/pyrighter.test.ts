@@ -12,6 +12,12 @@ import * as path from 'path';
 import { BasedConfigOptions, ConfigOptions } from '../common/configOptions';
 import { DiagnosticRule } from '../common/diagnosticRules';
 import { Uri } from '../common/uri/uri';
+import {
+    DEFAULT_MAX_THREADS,
+    resolveAutoThreadCount,
+    resolveThreadCount,
+    shouldUseSingleThreaded,
+} from '../pyrighterThreads';
 import { typeAnalyzeSampleFiles, validateResultsButBased } from './testUtils';
 
 type PyrighterRule =
@@ -89,4 +95,40 @@ test('pyrighter mode is the default and makes every pyrighter rule an error', ()
             expect(ruleSet[rule]).toBe('error');
         }
     }
+});
+
+test('parallel --threads is enabled by default and capped at 8', () => {
+    expect(resolveAutoThreadCount(1)).toBe(1);
+    expect(resolveAutoThreadCount(2)).toBe(1);
+    expect(resolveAutoThreadCount(3)).toBe(1);
+    expect(resolveAutoThreadCount(4)).toBe(4);
+    expect(resolveAutoThreadCount(8)).toBe(8);
+    expect(resolveAutoThreadCount(32)).toBe(DEFAULT_MAX_THREADS);
+
+    expect(resolveThreadCount({}, 16)).toEqual({ threadCount: DEFAULT_MAX_THREADS, explicit: false });
+    expect(resolveThreadCount({}, 4)).toEqual({ threadCount: 4, explicit: false });
+    expect(resolveThreadCount({}, 2)).toEqual({ threadCount: 1, explicit: false });
+});
+
+test('explicit --threads overrides are always respected', () => {
+    expect(resolveThreadCount({ threads: 1 }, 16)).toEqual({ threadCount: 1, explicit: true });
+    expect(resolveThreadCount({ threads: 4 }, 16)).toEqual({ threadCount: 4, explicit: true });
+    expect(resolveThreadCount({ threads: 16 }, 32)).toEqual({ threadCount: 16, explicit: true });
+    expect(resolveThreadCount({ threads: null }, 32)).toEqual({ threadCount: DEFAULT_MAX_THREADS, explicit: true });
+});
+
+test('incompatible flags automatically fall back to single-threaded when --threads is not explicitly set', () => {
+    for (const flag of ['watch', 'stats', 'dependencies', 'verifytypes', 'createstub']) {
+        expect(resolveThreadCount({ [flag]: true }, 16)).toEqual({ threadCount: 1, explicit: false });
+    }
+});
+
+test('shouldUseSingleThreaded guards 0 files and small default runs', () => {
+    expect(shouldUseSingleThreaded(0, 8, false)).toBe(true);
+    expect(shouldUseSingleThreaded(0, 8, true)).toBe(true);
+    expect(shouldUseSingleThreaded(1, 8, false)).toBe(true);
+    expect(shouldUseSingleThreaded(3, 8, false)).toBe(true);
+    expect(shouldUseSingleThreaded(4, 8, false)).toBe(false);
+    expect(shouldUseSingleThreaded(2, 4, true)).toBe(false);
+    expect(shouldUseSingleThreaded(10, 1, true)).toBe(true);
 });

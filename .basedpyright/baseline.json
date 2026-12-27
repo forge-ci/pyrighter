@@ -5910,6 +5910,14 @@
                 }
             },
             {
+                "code": "reportDictRecord",
+                "range": {
+                    "startColumn": 17,
+                    "endColumn": 86,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportAny",
                 "range": {
                     "startColumn": 88,

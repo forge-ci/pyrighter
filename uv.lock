@@ -66,62 +66,6 @@ wheels = [
 ]
 
 [[package]]
-name = "basedpyright"
-source = { editable = "." }
-default-groups = ["dev", "docstubs", "lochelper"]
-dependencies = [
-    { name = "nodejs-wheel-binaries" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "lsp-devtools" },
-    { name = "mike" },
-    { name = "nodejs-wheel" },
-    { name = "pdm-backend" },
-    { name = "pylint", version = "4.1.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
-    { name = "pylint", version = "4.2.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
-    { name = "pytest" },
-    { name = "pytest-github-actions-annotate-failures" },
-    { name = "ruff" },
-    { name = "typing-extensions" },
-    { name = "zensical", version = "0.0.67", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
-    { name = "zensical", version = "0.1.7", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
-    { name = "zizmor", version = "1.30.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
-    { name = "zizmor", version = "1.33.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
-]
-docstubs = [
-    { name = "docify" },
-]
-lochelper = [
-    { name = "rich" },
-    { name = "textual" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "nodejs-wheel-binaries", specifier = ">=20.13.1" }]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "lsp-devtools", specifier = ">=0.2.3" },
-    { name = "mike", git = "https://github.com/squidfunk/mike.git" },
-    { name = "nodejs-wheel", specifier = ">=24.14.1" },
-    { name = "pdm-backend", specifier = ">=2.3.0" },
-    { name = "pylint", specifier = ">=3.0.0a7" },
-    { name = "pytest", specifier = ">=8.2.2" },
-    { name = "pytest-github-actions-annotate-failures", specifier = ">=0.2.0" },
-    { name = "ruff", specifier = ">=0.2.2" },
-    { name = "typing-extensions", specifier = ">=4.12.2" },
-    { name = "zensical", specifier = ">=0.0.58" },
-    { name = "zizmor", specifier = ">=1.2.0" },
-]
-docstubs = [{ name = "docify", specifier = ">=1.0.0" }]
-lochelper = [
-    { name = "rich", specifier = ">=13.0" },
-    { name = "textual", specifier = ">=0.70.0" },
-]
-
-[[package]]
 name = "cattrs"
 version = "26.2.1"
 source = { registry = "https://pypi.org/simple" }
@@ -856,6 +800,62 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/c7/e0/19c8f1e51bdf2c0d288cf7a626aaec489fe1f523510b9a2844bbbc36b74e/pyparsing-3.3.4.tar.gz", hash = "sha256:dc235457bb2f8ec8dd7c902195634c4287a65c7a8cd616570a530538299fc260", size = 1058047, upload-time = "2026-12-16T03:21:24.356Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/ec/8b/ce4d6756098c77d74e9a6d7c9c3f705d72c66f9e05f4af7a0305c6a2dbb3/pyparsing-3.3.4-py3-none-any.whl", hash = "sha256:908d480b884e4c8418067f47abf4c4a90ac920b2b4e9436d6ca18080337b2dac", size = 124815, upload-time = "2026-12-16T03:21:23.247Z" },
+]
+
+[[package]]
+name = "pyrighter"
+source = { editable = "." }
+default-groups = ["dev", "docstubs", "lochelper"]
+dependencies = [
+    { name = "nodejs-wheel-binaries" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "lsp-devtools" },
+    { name = "mike" },
+    { name = "nodejs-wheel" },
+    { name = "pdm-backend" },
+    { name = "pylint", version = "4.1.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "pylint", version = "4.2.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
+    { name = "pytest" },
+    { name = "pytest-github-actions-annotate-failures" },
+    { name = "ruff" },
+    { name = "typing-extensions" },
+    { name = "zensical", version = "0.0.67", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "zensical", version = "0.1.7", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
+    { name = "zizmor", version = "1.30.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "zizmor", version = "1.33.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
+]
+docstubs = [
+    { name = "docify" },
+]
+lochelper = [
+    { name = "rich" },
+    { name = "textual" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "nodejs-wheel-binaries", specifier = ">=20.13.1" }]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "lsp-devtools", specifier = ">=0.2.3" },
+    { name = "mike", git = "https://github.com/squidfunk/mike.git" },
+    { name = "nodejs-wheel", specifier = ">=24.14.1" },
+    { name = "pdm-backend", specifier = ">=2.3.0" },
+    { name = "pylint", specifier = ">=3.0.0a7" },
+    { name = "pytest", specifier = ">=8.2.2" },
+    { name = "pytest-github-actions-annotate-failures", specifier = ">=0.2.0" },
+    { name = "ruff", specifier = ">=0.2.2" },
+    { name = "typing-extensions", specifier = ">=4.12.2" },
+    { name = "zensical", specifier = ">=0.0.58" },
+    { name = "zizmor", specifier = ">=1.2.0" },
+]
+docstubs = [{ name = "docify", specifier = ">=1.0.0" }]
+lochelper = [
+    { name = "rich", specifier = ">=13.0" },
+    { name = "textual", specifier = ">=0.70.0" },
 ]
 
 [[package]]

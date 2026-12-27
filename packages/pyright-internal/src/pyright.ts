@@ -55,6 +55,7 @@ import { getFileSpec, tryStat } from './common/uri/uriUtils';
 import { PyrightFileSystem } from './pyrightFileSystem';
 import { slogan, toolName } from './constants';
 import pyrighterVersion from './pyrighterVersion.json';
+import { resolveThreadCount, shouldUseSingleThreaded } from './pyrighterThreads';
 import version from './version.json';
 import * as core from '@actions/core';
 import * as command from '@actions/core/lib/command';
@@ -281,7 +282,7 @@ async function processArgs(): Promise<ExitStatus> {
         }
     }
 
-    if (args.threads) {
+    if ('threads' in args) {
         const incompatibleArgs = ['watch', 'stats', 'dependencies'];
         for (const arg of incompatibleArgs) {
             if (args[arg] !== undefined) {
@@ -489,22 +490,9 @@ async function processArgs(): Promise<ExitStatus> {
         shouldRunAnalysis: () => true,
     });
 
-    if ('threads' in args) {
-        let threadCount = args['threads'];
-
-        // If the thread count was unspecified, use the number of
-        // logical CPUs (i.e. hardware threads). We find empirically
-        // that going below 4 threads usually doesn't help.
-        if (threadCount === null) {
-            threadCount = os.cpus().length;
-            if (threadCount < 4) {
-                threadCount = 1;
-            }
-        }
-
-        if (threadCount > 1) {
-            return runMultiThreaded(args, options, threadCount, service, minSeverityLevel, output);
-        }
+    const { threadCount, explicit: explicitThreads } = resolveThreadCount(args, os.cpus().length);
+    if (threadCount > 1) {
+        return runMultiThreaded(args, options, threadCount, explicitThreads, service, minSeverityLevel, output);
     }
 
     return runSingleThreaded(args, options, service, minSeverityLevel, output);
@@ -720,6 +708,7 @@ async function runMultiThreaded(
     args: CommandLineOptions,
     options: PyrightCommandLineOptions,
     maxThreadCount: number,
+    explicitThreads: boolean,
     service: AnalyzerService,
     minSeverityLevel: SeverityLevel,
     output: ConsoleInterface
@@ -740,6 +729,12 @@ async function runMultiThreaded(
 
     // Get the list of "tracked" source files -- those that will be type checked.
     const sourceFilesToAnalyze = program.getSourceFileInfoList().filter((info) => info.isTracked);
+
+    // Avoid hanging on 0 files or spawning worker processes for tiny file sets.
+    if (shouldUseSingleThreaded(sourceFilesToAnalyze.length, maxThreadCount, explicitThreads)) {
+        options.languageServerSettings.checkOnlyOpenFiles = false;
+        return runSingleThreaded(args, options, service, minSeverityLevel, output);
+    }
 
     // Don't create more workers than there are files.
     const workerCount = Math.min(maxThreadCount, sourceFilesToAnalyze.length);
@@ -1292,7 +1287,7 @@ function printUsage() {
             '  --skipunannotated                  Skip analysis of functions with no type annotations\n' +
             '  --stats                            Print detailed performance stats\n' +
             '  -t,--typeshedpath <DIRECTORY>      Use typeshed type stubs at this location\n' +
-            '  --threads <optional COUNT>         Use separate threads to parallelize type checking \n' +
+            '  --threads <optional COUNT>         Use separate threads to parallelize type checking (default: auto, up to 8; use 1 to disable)\n' +
             '  -v,--venvpath <DIRECTORY>          Directory that contains virtual environments\n' +
             '  --verbose                          Emit verbose diagnostics\n' +
             '  --verifytypes <PACKAGE>            Verify type completeness of a py.typed package\n' +
