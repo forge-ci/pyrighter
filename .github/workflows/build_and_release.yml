@@ -30,28 +30,11 @@ jobs:
         with:
           name: docstubs-linux
           path: docstubs
-  generate-docstubs-macos:
-    needs: generate-docstubs-linux
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
-        with:
-          name: docstubs-linux
-          path: docstubs
-      - name: generate docstubs for each python version
-        run: ./build/generateAllDocstubs.sh
-        shell: bash
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
-        with:
-          name: docstubs-linux-and-macos
-          path: docstubs
-
   generate-docstubs-windows:
-    needs: generate-docstubs-macos
+    # pyrighter: chain Linux -> Windows directly instead of blocking releases on
+    # GitHub's capacity-starved macos-latest arm64 pool (Linux covers all POSIX
+    # docstubs verified by `test_generate_docstubs.py::needs_all_docstubs`).
+    needs: generate-docstubs-linux
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -60,7 +43,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
         with:
-          name: docstubs-linux-and-macos
+          name: docstubs-linux
           path: docstubs
       - name: generate docstubs for each python version
         run: ./build/generateAllDocstubs.sh
