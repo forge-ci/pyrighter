@@ -63,10 +63,6 @@ jobs:
         with:
           persist-credentials: false
 
-      # TODO: remove this, see TODO below about the venv steps
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
-        id: install_python
-
       - run: ./gg.cmd uv sync
 
       # pyrighter: prove the latest release on PyPI installs and runs on every OS (`uvx pyrighter --version`)
@@ -93,23 +89,8 @@ jobs:
         run: ../../gg.cmd uv run npm test
         working-directory: packages/pyright-internal
 
-      # TODO: all tests run in a venv now so i dont think any of this stuff is needed anymore
-      - name: Create Venv
-        run: |
-          ${{ steps.install_python.outputs.python-path }} -m venv .venv
-
-      - name: Activate and install pytest (linux)
-        if: runner.os != 'Windows'
-        run: |
-          source .venv/bin/activate
-          python -m pip install pytest
-          python -c "import sys;print('python_venv_path=' + sys.executable)" >> $GITHUB_ENV
-      - name: Activate and install pytest (windows)
-        if: runner.os == 'Windows'
-        run: |
-          .venv\scripts\activate
-          python -m pip install pytest
-          python -c "import sys;print('python_venv_path=' + sys.executable)" | Out-File -FilePath $env:GITHUB_ENV -Append
+      - name: Resolve uv venv python path
+        run: ./gg.cmd uv run python -c "import os, sys; open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8').write('python_venv_path=' + sys.executable + chr(10))"
 
       - name: Echo python_venv_path
         run: |
