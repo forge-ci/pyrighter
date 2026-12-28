@@ -341,13 +341,13 @@ test('Slice E: baselineFilePath prefers .pyrighter/baseline.json and falls back 
         const sp = createServiceProvider(fsEmpty, new NullConsole(), tempFile);
         const root = Uri.file(normalizeSlashes('/proj'), sp);
         const cfg = new ConfigOptions(root);
-        expect(baselineFilePath(cfg, fsEmpty).getPath()).toBe(normalizeSlashes('/proj/.pyrighter/baseline.json'));
+        expect(baselineFilePath(cfg, fsEmpty).getPath().replace(/\\/g, '/')).toBe('/proj/.pyrighter/baseline.json');
 
         const fsLegacy = new TestFileSystem(/* ignoreCase */ true, {
             cwd: normalizeSlashes('/'),
             files: { [normalizeSlashes('/proj/.basedpyright/baseline.json')]: '{"files": {}}' },
         });
-        expect(baselineFilePath(cfg, fsLegacy).getPath()).toBe(normalizeSlashes('/proj/.basedpyright/baseline.json'));
+        expect(baselineFilePath(cfg, fsLegacy).getPath().replace(/\\/g, '/')).toBe('/proj/.basedpyright/baseline.json');
 
         const fsBoth = new TestFileSystem(/* ignoreCase */ true, {
             cwd: normalizeSlashes('/'),
@@ -356,7 +356,7 @@ test('Slice E: baselineFilePath prefers .pyrighter/baseline.json and falls back 
                 [normalizeSlashes('/proj/.pyrighter/baseline.json')]: '{"files": {}}',
             },
         });
-        expect(baselineFilePath(cfg, fsBoth).getPath()).toBe(normalizeSlashes('/proj/.pyrighter/baseline.json'));
+        expect(baselineFilePath(cfg, fsBoth).getPath().replace(/\\/g, '/')).toBe('/proj/.pyrighter/baseline.json');
     } finally {
         tempFile.dispose();
     }
