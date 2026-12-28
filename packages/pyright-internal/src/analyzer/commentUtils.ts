@@ -18,6 +18,7 @@ import {
     getStandardDiagnosticRuleSet,
     getStrictDiagnosticRuleSet,
     getStrictModeNotOverriddenRules,
+    pyrighterAntiHazardRules,
 } from '../common/configOptions';
 import { assert } from '../common/debug';
 import { DiagnosticAddendum } from '../common/diagnostic';
@@ -129,12 +130,18 @@ function _overrideRules(
 function _overwriteRules(ruleSet: DiagnosticRuleSet, overrideRuleSet: DiagnosticRuleSet) {
     const boolRuleNames = getBooleanDiagnosticRules();
     const diagRuleNames = getDiagLevelDiagnosticRules();
+    const preservedPyrighter = new Set<DiagnosticRule>(pyrighterAntiHazardRules);
 
     for (const ruleName of boolRuleNames) {
         (ruleSet as any)[ruleName] = (overrideRuleSet as any)[ruleName];
     }
 
     for (const ruleName of diagRuleNames) {
+        // pyrighter: preserve project-configured pyrighter anti-hazard rules across file-level
+        // `# pyright: basic` / `# pyright: standard` headers unless explicitly overridden per-rule.
+        if (preservedPyrighter.has(ruleName)) {
+            continue;
+        }
         (ruleSet as any)[ruleName] = (overrideRuleSet as any)[ruleName];
     }
 }

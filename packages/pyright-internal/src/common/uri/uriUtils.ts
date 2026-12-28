@@ -34,6 +34,11 @@ export interface FileSpec {
     // When present, the search cannot terminate without exploring to
     // an arbitrary depth.
     hasDirectoryWildcard: boolean;
+
+    // pyrighter: true only when this spec is the auto-appended `**/.*` default exclude,
+    // so explicit dot-dir includes (e.g. `.github/scripts`) only auto-exclude dot segments
+    // strictly below `includeSpec.wildcardRoot`.
+    isAutoDotExclude?: boolean;
 }
 
 const _wildcardRegex = /[*?]/;
@@ -48,13 +53,41 @@ export namespace FileSpec {
         return !!paths.find((p) => uri.matchesRegex(p.regExp));
     }
 
+    export function isExcludedForInclude(uri: Uri, excludes: FileSpec[], includeWildcardRoot?: Uri): boolean {
+        for (const spec of excludes) {
+            if (spec.isAutoDotExclude && includeWildcardRoot && uri.startsWith(includeWildcardRoot)) {
+                const uriComps = uri.getPathComponents();
+                const rootComps = includeWildcardRoot.getPathComponents();
+                for (let i = rootComps.length; i < uriComps.length; i++) {
+                    if (uriComps[i].startsWith('.')) {
+                        return true;
+                    }
+                }
+                continue;
+            }
+            if (uri.matchesRegex(spec.regExp)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     export function matchesIncludeFileRegex(uri: Uri, isFile = true) {
         return isFile ? uri.matchesRegex(includeFileRegex) : true;
     }
 
-    export function matchIncludeFileSpec(includeRegExp: RegExp, exclude: FileSpec[], uri: Uri, isFile = true) {
+    export function matchIncludeFileSpec(
+        includeRegExp: RegExp,
+        exclude: FileSpec[],
+        uri: Uri,
+        isFile = true,
+        includeWildcardRoot?: Uri
+    ) {
         if (uri.matchesRegex(includeRegExp)) {
-            if (!FileSpec.isInPath(uri, exclude) && FileSpec.matchesIncludeFileRegex(uri, isFile)) {
+            if (
+                !FileSpec.isExcludedForInclude(uri, exclude, includeWildcardRoot) &&
+                FileSpec.matchesIncludeFileRegex(uri, isFile)
+            ) {
                 return true;
             }
         }

@@ -439,8 +439,55 @@ export interface DiagnosticRuleSet {
     reportDictRecord: DiagnosticLevel;
     reportTupleRecord: DiagnosticLevel;
     reportStringlyTyped: DiagnosticLevel;
+    reportStringlyTypedField: DiagnosticLevel;
+    reportEnumValueLeakage: DiagnosticLevel;
+    reportStringLiteralUnion: DiagnosticLevel;
+    reportStrEnum: DiagnosticLevel;
+    reportUntypedDictAccess: DiagnosticLevel;
+    reportDataclassErasure: DiagnosticLevel;
+    reportUntypedDeserializer: DiagnosticLevel;
+    reportEdgeBagReturn: DiagnosticLevel;
+    reportTypeIgnoreComment: DiagnosticLevel;
+    reportPyrightIgnoreComment: DiagnosticLevel;
+    reportUntypedObjectSignature: DiagnosticLevel;
     allowedUntypedLibraries: string[];
 }
+
+export const PYRIGHTER_TOML_SECTION = Symbol('pyrighterTomlSection');
+
+export interface PyrighterOptions {
+    exemptEnumValueLeakage: string[];
+    edgeFunctionPatterns: string[];
+    serializerFunctionPatterns: string[];
+    edgeHelperModules: string[];
+    extraDeserializers: string[];
+    requireEdgeReason: boolean;
+}
+
+export const defaultPyrighterOptions = (): PyrighterOptions => ({
+    exemptEnumValueLeakage: ['EnvKey'],
+    edgeFunctionPatterns: ['^_?parse_'],
+    serializerFunctionPatterns: ['^(to_wire|to_json|to_dict|as_dict|.*_report|build_.*_report)$'],
+    edgeHelperModules: [],
+    extraDeserializers: [],
+    requireEdgeReason: false,
+});
+
+export const pyrighterAntiHazardRules: readonly DiagnosticRule[] = [
+    DiagnosticRule.reportSysPathMutation,
+    DiagnosticRule.reportDictRecord,
+    DiagnosticRule.reportTupleRecord,
+    DiagnosticRule.reportStringlyTyped,
+    DiagnosticRule.reportStringlyTypedField,
+    DiagnosticRule.reportEnumValueLeakage,
+    DiagnosticRule.reportStringLiteralUnion,
+    DiagnosticRule.reportStrEnum,
+    DiagnosticRule.reportUntypedDictAccess,
+    DiagnosticRule.reportDataclassErasure,
+    DiagnosticRule.reportUntypedDeserializer,
+    DiagnosticRule.reportEdgeBagReturn,
+    DiagnosticRule.reportTypeIgnoreComment,
+];
 
 export function cloneDiagnosticRuleSet(diagSettings: DiagnosticRuleSet): DiagnosticRuleSet {
     // Create a shallow copy of the existing object.
@@ -577,6 +624,17 @@ export function getDiagLevelDiagnosticRules() {
         DiagnosticRule.reportDictRecord,
         DiagnosticRule.reportTupleRecord,
         DiagnosticRule.reportStringlyTyped,
+        DiagnosticRule.reportStringlyTypedField,
+        DiagnosticRule.reportEnumValueLeakage,
+        DiagnosticRule.reportStringLiteralUnion,
+        DiagnosticRule.reportStrEnum,
+        DiagnosticRule.reportUntypedDictAccess,
+        DiagnosticRule.reportDataclassErasure,
+        DiagnosticRule.reportUntypedDeserializer,
+        DiagnosticRule.reportEdgeBagReturn,
+        DiagnosticRule.reportTypeIgnoreComment,
+        DiagnosticRule.reportPyrightIgnoreComment,
+        DiagnosticRule.reportUntypedObjectSignature,
     ];
 }
 
@@ -720,6 +778,17 @@ export function getOffDiagnosticRuleSet(): DiagnosticRuleSet {
         reportDictRecord: 'none',
         reportTupleRecord: 'none',
         reportStringlyTyped: 'none',
+        reportStringlyTypedField: 'none',
+        reportEnumValueLeakage: 'none',
+        reportStringLiteralUnion: 'none',
+        reportStrEnum: 'none',
+        reportUntypedDictAccess: 'none',
+        reportDataclassErasure: 'none',
+        reportUntypedDeserializer: 'none',
+        reportEdgeBagReturn: 'none',
+        reportTypeIgnoreComment: 'none',
+        reportPyrightIgnoreComment: 'none',
+        reportUntypedObjectSignature: 'none',
         allowedUntypedLibraries: [],
     };
 
@@ -844,6 +913,17 @@ export function getBasicDiagnosticRuleSet(): DiagnosticRuleSet {
         reportDictRecord: 'none',
         reportTupleRecord: 'none',
         reportStringlyTyped: 'none',
+        reportStringlyTypedField: 'none',
+        reportEnumValueLeakage: 'none',
+        reportStringLiteralUnion: 'none',
+        reportStrEnum: 'none',
+        reportUntypedDictAccess: 'none',
+        reportDataclassErasure: 'none',
+        reportUntypedDeserializer: 'none',
+        reportEdgeBagReturn: 'none',
+        reportTypeIgnoreComment: 'none',
+        reportPyrightIgnoreComment: 'none',
+        reportUntypedObjectSignature: 'none',
         reportEmptyAbstractUsage: 'none',
         allowedUntypedLibraries: [],
     };
@@ -969,6 +1049,17 @@ export function getStandardDiagnosticRuleSet(): DiagnosticRuleSet {
         reportDictRecord: 'none',
         reportTupleRecord: 'none',
         reportStringlyTyped: 'none',
+        reportStringlyTypedField: 'none',
+        reportEnumValueLeakage: 'none',
+        reportStringLiteralUnion: 'none',
+        reportStrEnum: 'none',
+        reportUntypedDictAccess: 'none',
+        reportDataclassErasure: 'none',
+        reportUntypedDeserializer: 'none',
+        reportEdgeBagReturn: 'none',
+        reportTypeIgnoreComment: 'none',
+        reportPyrightIgnoreComment: 'none',
+        reportUntypedObjectSignature: 'none',
         reportEmptyAbstractUsage: 'none',
         allowedUntypedLibraries: [],
     };
@@ -1093,6 +1184,17 @@ export const getRecommendedDiagnosticRuleSet = (): DiagnosticRuleSet => ({
     reportDictRecord: 'none',
     reportTupleRecord: 'none',
     reportStringlyTyped: 'none',
+    reportStringlyTypedField: 'none',
+    reportEnumValueLeakage: 'none',
+    reportStringLiteralUnion: 'none',
+    reportStrEnum: 'none',
+    reportUntypedDictAccess: 'none',
+    reportDataclassErasure: 'none',
+    reportUntypedDeserializer: 'none',
+    reportEdgeBagReturn: 'none',
+    reportTypeIgnoreComment: 'none',
+    reportPyrightIgnoreComment: 'none',
+    reportUntypedObjectSignature: 'none',
     reportEmptyAbstractUsage: 'warning',
     allowedUntypedLibraries: [],
 });
@@ -1214,6 +1316,17 @@ export const getAllDiagnosticRuleSet = (): DiagnosticRuleSet => ({
     reportDictRecord: 'none',
     reportTupleRecord: 'none',
     reportStringlyTyped: 'none',
+    reportStringlyTypedField: 'none',
+    reportEnumValueLeakage: 'none',
+    reportStringLiteralUnion: 'none',
+    reportStrEnum: 'none',
+    reportUntypedDictAccess: 'none',
+    reportDataclassErasure: 'none',
+    reportUntypedDeserializer: 'none',
+    reportEdgeBagReturn: 'none',
+    reportTypeIgnoreComment: 'none',
+    reportPyrightIgnoreComment: 'none',
+    reportUntypedObjectSignature: 'none',
     reportEmptyAbstractUsage: 'error',
     allowedUntypedLibraries: [],
 });
@@ -1336,6 +1449,17 @@ export function getStrictDiagnosticRuleSet(): DiagnosticRuleSet {
         reportDictRecord: 'none',
         reportTupleRecord: 'none',
         reportStringlyTyped: 'none',
+        reportStringlyTypedField: 'none',
+        reportEnumValueLeakage: 'none',
+        reportStringLiteralUnion: 'none',
+        reportStrEnum: 'none',
+        reportUntypedDictAccess: 'none',
+        reportDataclassErasure: 'none',
+        reportUntypedDeserializer: 'none',
+        reportEdgeBagReturn: 'none',
+        reportTypeIgnoreComment: 'none',
+        reportPyrightIgnoreComment: 'none',
+        reportUntypedObjectSignature: 'none',
         reportEmptyAbstractUsage: 'none',
         allowedUntypedLibraries: [],
     };
@@ -1346,22 +1470,50 @@ export function getStrictDiagnosticRuleSet(): DiagnosticRuleSet {
 export const allDiagnosticCategories = ['none', 'hint', 'information', 'warning', 'error'] as const;
 
 /**
- * pyrighter's default mode: everything in "recommended", plus the pyrighter rules as errors.
+ * pyrighter's default mode: everything in "recommended", with soundness proof rules promoted to error,
+ * plus all pyrighter anti-hazard rules as errors.
  * the pyrighter rules are off in every upstream mode so existing basedpyright configs behave the same.
  */
 export const getPyrighterDiagnosticRuleSet = (): DiagnosticRuleSet => ({
     ...getRecommendedDiagnosticRuleSet(),
+    reportMatchNotExhaustive: 'error',
+    reportUnnecessaryComparison: 'error',
+    reportUnnecessaryContains: 'error',
+    reportAny: 'error',
+    reportExplicitAny: 'error',
+    reportIgnoreCommentWithoutRule: 'error',
+    reportUnnecessaryTypeIgnoreComment: 'error',
+    reportUnnecessaryCast: 'error',
     reportSysPathMutation: 'error',
     reportDictRecord: 'error',
     reportTupleRecord: 'error',
     reportStringlyTyped: 'error',
+    reportStringlyTypedField: 'error',
+    reportEnumValueLeakage: 'error',
+    reportStringLiteralUnion: 'error',
+    reportStrEnum: 'error',
+    reportUntypedDictAccess: 'error',
+    reportDataclassErasure: 'error',
+    reportUntypedDeserializer: 'error',
+    reportEdgeBagReturn: 'error',
+    reportTypeIgnoreComment: 'error',
+    reportPyrightIgnoreComment: 'none',
+    reportUntypedObjectSignature: 'none',
 });
 
 export const allTypeCheckingModes = ['off', 'basic', 'standard', 'strict', 'recommended', 'all', 'pyrighter'] as const;
 
 export function matchFileSpecs(configOptions: ConfigOptions, uri: Uri, isFile = true) {
     for (const includeSpec of configOptions.include) {
-        if (FileSpec.matchIncludeFileSpec(includeSpec.regExp, configOptions.exclude, uri, isFile)) {
+        if (
+            FileSpec.matchIncludeFileSpec(
+                includeSpec.regExp,
+                configOptions.exclude,
+                uri,
+                isFile,
+                includeSpec.wildcardRoot
+            )
+        ) {
             return true;
         }
     }
@@ -1547,6 +1699,15 @@ export class ConfigOptions {
     // Overrides the default timeout for file enumeration operations.
     fileEnumerationTimeoutInSec?: number;
 
+    // pyrighter: config-file opt-out for default excludes (**/.*, **/node_modules, etc.)
+    useDefaultExcludes?: boolean;
+
+    // pyrighter: auto-elevate workflow DSL / CI plan files to strict mode unless opted out (#7, #9)
+    strictWorkflowDsl = true;
+
+    // pyrighter: configurable anti-hazard options
+    pyrighterOptions: PyrighterOptions = defaultPyrighterOptions();
+
     // https://github.com/microsoft/TypeScript/issues/3841
     declare ['constructor']: typeof ConfigOptions;
 
@@ -1688,6 +1849,23 @@ export class ConfigOptions {
 
         // If there is a "typeCheckingMode", it can override the provided setting.
         this.initializeTypeCheckingModeFromString(configObj.typeCheckingMode, console);
+        if (this.effectiveTypeCheckingMode === 'off') {
+            this.strictWorkflowDsl = false;
+        }
+
+        // pyrighter: composable anti-hazard rule activation (default 'error' under [tool.pyrighter]
+        // unless typeCheckingMode='off' or explicitly overridden by pyrighterRules / per-rule settings).
+        let pyrighterRulesLevel: DiagnosticLevel | undefined;
+        if (configObj.pyrighterRules !== undefined) {
+            pyrighterRulesLevel = this._convertDiagnosticLevel(
+                configObj.pyrighterRules,
+                'pyrighterRules',
+                'none',
+                console
+            );
+        } else if ((configObj as any)[PYRIGHTER_TOML_SECTION] && this.effectiveTypeCheckingMode !== 'off') {
+            pyrighterRulesLevel = 'error';
+        }
 
         if (configObj.useLibraryCodeForTypes !== undefined) {
             if (typeof configObj.useLibraryCodeForTypes === 'boolean') {
@@ -1699,6 +1877,11 @@ export class ConfigOptions {
 
         // Apply overrides from the config file for the boolean rules.
         const configRuleSet = { ...this.diagnosticRuleSet };
+        if (pyrighterRulesLevel !== undefined) {
+            for (const ruleName of pyrighterAntiHazardRules) {
+                (configRuleSet as any)[ruleName] = pyrighterRulesLevel;
+            }
+        }
         getBooleanDiagnosticRules(/* includeNonOverridable */ true).forEach((ruleName) => {
             const value = this._convertBoolean(configObj[ruleName], ruleName, configRuleSet[ruleName] as boolean);
             (configRuleSet as any)[ruleName] = value;
@@ -1944,6 +2127,45 @@ export class ConfigOptions {
                 console.error(`Config "baselineFile" field must contain a string.`);
             } else {
                 this.baselineFile = configDirUri.resolvePaths(configObj.baselineFile);
+            }
+        }
+
+        // pyrighter: config options (#9, #11, #12, #13)
+        if (configObj.useDefaultExcludes !== undefined) {
+            if (typeof configObj.useDefaultExcludes !== 'boolean') {
+                console.error(`Config "useDefaultExcludes" field must be true or false.`);
+            } else {
+                this.useDefaultExcludes = configObj.useDefaultExcludes;
+            }
+        }
+        if (configObj.strictWorkflowDsl !== undefined) {
+            if (typeof configObj.strictWorkflowDsl !== 'boolean') {
+                console.error(`Config "strictWorkflowDsl" field must be true or false.`);
+            } else {
+                this.strictWorkflowDsl = configObj.strictWorkflowDsl;
+            }
+        }
+        if (configObj.requireEdgeReason !== undefined) {
+            if (typeof configObj.requireEdgeReason !== 'boolean') {
+                console.error(`Config "requireEdgeReason" field must be true or false.`);
+            } else {
+                this.pyrighterOptions = { ...this.pyrighterOptions, requireEdgeReason: configObj.requireEdgeReason };
+            }
+        }
+        for (const listKey of [
+            'exemptEnumValueLeakage',
+            'edgeFunctionPatterns',
+            'serializerFunctionPatterns',
+            'edgeHelperModules',
+            'extraDeserializers',
+        ] as const) {
+            const rawList = configObj[listKey];
+            if (rawList !== undefined) {
+                if (!Array.isArray(rawList) || !rawList.every((item) => typeof item === 'string')) {
+                    console.error(`Config "${listKey}" field must contain an array of strings.`);
+                } else {
+                    this.pyrighterOptions = { ...this.pyrighterOptions, [listKey]: [...rawList] };
+                }
             }
         }
 

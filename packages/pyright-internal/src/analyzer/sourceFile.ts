@@ -49,6 +49,7 @@ import { CircularDependency } from './circularDependency';
 import * as CommentUtils from './commentUtils';
 import { ImportResolver } from './importResolver';
 import { ImportResult } from './importResult';
+import { isWorkflowDslModule } from './pyrighterChecker';
 import { Scope } from './scope';
 import { SymbolTable } from './symbol';
 import { TestWalker } from './testWalker';
@@ -872,10 +873,14 @@ export class SourceFile {
                     );
                 });
 
-                // Is this file in a "strict" path?
+                // Is this file in a "strict" path or a workflow DSL / CI plan module (#7, #9)?
+                const isWorkflowDslStrict =
+                    configOptions.strictWorkflowDsl &&
+                    isWorkflowDslModule(this._uri, parseFileResults.parserOutput.importedModules);
                 const useStrict =
+                    isWorkflowDslStrict ||
                     configOptions.strict.find((strictFileSpec) => this._uri.matchesRegex(strictFileSpec.regExp)) !==
-                    undefined;
+                        undefined;
 
                 const commentDiags: CommentUtils.CommentDiagnostic[] = [];
                 this._diagnosticRuleSet = CommentUtils.getFileLevelDirectives(
@@ -1282,6 +1287,43 @@ export class SourceFile {
             });
         }
 
+        // pyrighter: report `# type: ignore` even when enableTypeIgnoreComments is false (#11)
+        if (this._diagnosticRuleSet.reportTypeIgnoreComment !== 'none') {
+            const category = convertLevelToCategory(this._diagnosticRuleSet.reportTypeIgnoreComment);
+            if (this._writableData.typeIgnoreAll !== undefined) {
+                const diagnostic = new Diagnostic(
+                    category,
+                    LocMessage.reportTypeIgnoreComment(),
+                    this._getRangeFromIgnoreComment(this._writableData.typeIgnoreAll)
+                );
+                diagnostic.setRule(DiagnosticRule.reportTypeIgnoreComment);
+                diagList.push(diagnostic);
+            }
+            for (const ignoreComment of this._writableData.typeIgnoreLines.values()) {
+                const diagnostic = new Diagnostic(
+                    category,
+                    LocMessage.reportTypeIgnoreComment(),
+                    this._getRangeFromIgnoreComment(ignoreComment)
+                );
+                diagnostic.setRule(DiagnosticRule.reportTypeIgnoreComment);
+                diagList.push(diagnostic);
+            }
+        }
+
+        // pyrighter: opt-in ban on `# pyright: ignore` (#11)
+        if (this._diagnosticRuleSet.reportPyrightIgnoreComment !== 'none') {
+            const category = convertLevelToCategory(this._diagnosticRuleSet.reportPyrightIgnoreComment);
+            for (const ignoreComment of this._writableData.pyrightIgnoreLines.values()) {
+                const diagnostic = new Diagnostic(
+                    category,
+                    LocMessage.reportPyrightIgnoreComment(),
+                    this._getRangeFromIgnoreComment(ignoreComment)
+                );
+                diagnostic.setRule(DiagnosticRule.reportPyrightIgnoreComment);
+                diagList.push(diagnostic);
+            }
+        }
+
         // report diagnostics for ignore comments that don't specify rules
         const ignoreCommentWithoutRule = this._diagnosticRuleSet.reportIgnoreCommentWithoutRule;
         if (ignoreCommentWithoutRule !== 'none') {
@@ -1601,6 +1643,8 @@ export class SourceFile {
             isThirdParty: this._isThirdPartyImport,
             ipythonMode: this._ipythonMode,
             accessedSymbolSet: new Set<number>(),
+            sourceText: this._writableData.parsedFileContents,
+            pyrighterOptions: configOptions.pyrighterOptions,
         };
         return fileInfo;
     }

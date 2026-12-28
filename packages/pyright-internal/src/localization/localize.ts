@@ -344,12 +344,34 @@ export namespace Localizer {
         export const reportDictRecord = () =>
             new ParameterizedString<{ type: string }>(getRawString('Diagnostic.reportDictRecord'));
         export const reportDictRecordLiteral = () => getRawString('Diagnostic.reportDictRecordLiteral');
+        export const reportDictRecordKwargs = () => getRawString('Diagnostic.reportDictRecordKwargs');
         export const reportTupleRecord = () =>
             new ParameterizedString<{ type: string }>(getRawString('Diagnostic.reportTupleRecord'));
         export const reportTupleRecordUnpack = () =>
             new ParameterizedString<{ name: string; type: string }>(getRawString('Diagnostic.reportTupleRecordUnpack'));
         export const reportStringlyTyped = () =>
             new ParameterizedString<{ name: string; values: string }>(getRawString('Diagnostic.reportStringlyTyped'));
+        export const reportStringlyTypedField = () =>
+            new ParameterizedString<{ name: string }>(getRawString('Diagnostic.reportStringlyTypedField'));
+        export const reportEnumValueLeakage = () =>
+            new ParameterizedString<{ name: string; attr: string }>(getRawString('Diagnostic.reportEnumValueLeakage'));
+        export const reportStringLiteralUnion = () =>
+            new ParameterizedString<{ type: string }>(getRawString('Diagnostic.reportStringLiteralUnion'));
+        export const reportStrEnum = () =>
+            new ParameterizedString<{ name: string }>(getRawString('Diagnostic.reportStrEnum'));
+        export const reportStrEnumComparison = () =>
+            new ParameterizedString<{ name: string }>(getRawString('Diagnostic.reportStrEnumComparison'));
+        export const reportUntypedDictAccess = () =>
+            new ParameterizedString<{ op: string; key: string }>(getRawString('Diagnostic.reportUntypedDictAccess'));
+        export const reportDataclassErasure = () => getRawString('Diagnostic.reportDataclassErasure');
+        export const reportUntypedDeserializer = () =>
+            new ParameterizedString<{ name: string }>(getRawString('Diagnostic.reportUntypedDeserializer'));
+        export const reportEdgeBagReturn = () =>
+            new ParameterizedString<{ name: string; type: string }>(getRawString('Diagnostic.reportEdgeBagReturn'));
+        export const reportTypeIgnoreComment = () => getRawString('Diagnostic.reportTypeIgnoreComment');
+        export const reportPyrightIgnoreComment = () => getRawString('Diagnostic.reportPyrightIgnoreComment');
+        export const reportUntypedObjectSignature = () =>
+            new ParameterizedString<{ name: string }>(getRawString('Diagnostic.reportUntypedObjectSignature'));
         export const codeTooComplexToAnalyze = () => getRawString('Diagnostic.codeTooComplexToAnalyze');
         export const collectionAliasInstantiation = () =>
             new ParameterizedString<{ type: string; alias: string }>(

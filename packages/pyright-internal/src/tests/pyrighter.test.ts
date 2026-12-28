@@ -1,6 +1,7 @@
 /*
  * pyrighter.test.ts
- * Tests for pyrighter's own rules (analyzer/pyrighterChecker.ts).
+ * Tests for pyrighter's own rules (analyzer/pyrighterChecker.ts), dot-dir discovery (#9),
+ * auto-strict workflow DSL (#7, #9), baseline ergonomics (#13), and thread defaults.
  *
  * Every sample marks each line that must be reported with `# E: <rule>[, <rule>...]`, so the expected
  * diagnostics are read from the sample itself and the two can never drift apart.
@@ -9,8 +10,15 @@
 import * as fs from 'fs';
 import * as path from 'path';
 
-import { BasedConfigOptions, ConfigOptions } from '../common/configOptions';
+import { AnalyzerService } from '../analyzer/service';
+import { baselineFilePath } from '../baseline';
+import { CommandLineOptions } from '../common/commandLineOptions';
+import { BasedConfigOptions, ConfigOptions, DiagnosticRuleSet, matchFileSpecs } from '../common/configOptions';
+import { NullConsole } from '../common/console';
 import { DiagnosticRule } from '../common/diagnosticRules';
+import { normalizeSlashes } from '../common/pathUtils';
+import { RealTempFile } from '../common/realFileSystem';
+import { createServiceProvider } from '../common/serviceProviderExtensions';
 import { Uri } from '../common/uri/uri';
 import {
     DEFAULT_MAX_THREADS,
@@ -18,19 +26,24 @@ import {
     resolveThreadCount,
     shouldUseSingleThreaded,
 } from '../pyrighterThreads';
+import { TestAccessHost } from './harness/testAccessHost';
+import { TestFileSystem } from './harness/vfs/filesystem';
 import { typeAnalyzeSampleFiles, validateResultsButBased } from './testUtils';
 
-type PyrighterRule =
-    | DiagnosticRule.reportSysPathMutation
-    | DiagnosticRule.reportDictRecord
-    | DiagnosticRule.reportTupleRecord
-    | DiagnosticRule.reportStringlyTyped;
-
-const pyrighterRules: PyrighterRule[] = [
+const pyrighterRules: DiagnosticRule[] = [
     DiagnosticRule.reportSysPathMutation,
     DiagnosticRule.reportDictRecord,
     DiagnosticRule.reportTupleRecord,
     DiagnosticRule.reportStringlyTyped,
+    DiagnosticRule.reportStringlyTypedField,
+    DiagnosticRule.reportEnumValueLeakage,
+    DiagnosticRule.reportStringLiteralUnion,
+    DiagnosticRule.reportStrEnum,
+    DiagnosticRule.reportUntypedDictAccess,
+    DiagnosticRule.reportDataclassErasure,
+    DiagnosticRule.reportUntypedDeserializer,
+    DiagnosticRule.reportEdgeBagReturn,
+    DiagnosticRule.reportTypeIgnoreComment,
 ];
 
 function expectedFromMarkers(sample: string) {
@@ -47,12 +60,29 @@ function expectedFromMarkers(sample: string) {
     return expected;
 }
 
-function analyzeWithRules(sample: string, rules: PyrighterRule[]) {
+function analyzeWithRules(sample: string, rules: DiagnosticRule[], extraSamples: string[] = []) {
     const configOptions = new ConfigOptions(Uri.empty());
+    configOptions.diagnosticRuleSet.enableTypeIgnoreComments = false;
     for (const rule of rules) {
-        configOptions.diagnosticRuleSet[rule] = 'error';
+        (configOptions.diagnosticRuleSet as any)[rule] = 'error';
     }
-    return typeAnalyzeSampleFiles([sample], configOptions);
+    const results = typeAnalyzeSampleFiles([sample, ...extraSamples], configOptions);
+    return [results[0]];
+}
+
+function createVfsService(files: Record<string, string>, rootPath = '/proj') {
+    const vfs = new TestFileSystem(false, { cwd: normalizeSlashes(rootPath), files });
+    const cons = new NullConsole();
+    const tempFile = new RealTempFile();
+    const sp = createServiceProvider(vfs, cons, tempFile);
+    const host = new TestAccessHost();
+    const root = Uri.file(normalizeSlashes(rootPath), sp);
+    const service = new AnalyzerService('test', sp, {
+        console: cons,
+        hostFactory: () => host,
+        shouldRunAnalysis: () => false,
+    });
+    return { vfs, sp, host, root, service, tempFile };
 }
 
 test('reportSysPathMutation', () => {
@@ -62,7 +92,7 @@ test('reportSysPathMutation', () => {
     });
 });
 
-test('reportDictRecord and reportTupleRecord (PY-002 port)', () => {
+test('reportDictRecord and reportTupleRecord (PY-002 reconciled)', () => {
     const sample = 'pyrighter_records.py';
     validateResultsButBased(
         analyzeWithRules(sample, [DiagnosticRule.reportDictRecord, DiagnosticRule.reportTupleRecord]),
@@ -70,30 +100,253 @@ test('reportDictRecord and reportTupleRecord (PY-002 port)', () => {
     );
 });
 
-test('reportStringlyTyped', () => {
-    const sample = 'pyrighter_stringly_typed.py';
-    validateResultsButBased(analyzeWithRules(sample, [DiagnosticRule.reportStringlyTyped]), {
-        errors: expectedFromMarkers(sample),
+test('Slice A: stringly-typed closed sets, fields, Enum .value/.name, Literal unions, StrEnum', () => {
+    const sliceARules = [
+        DiagnosticRule.reportStringlyTyped,
+        DiagnosticRule.reportStringlyTypedField,
+        DiagnosticRule.reportEnumValueLeakage,
+        DiagnosticRule.reportStringLiteralUnion,
+        DiagnosticRule.reportStrEnum,
+    ];
+    validateResultsButBased(
+        analyzeWithRules('pyrighter_stringly_typed.py', sliceARules, ['pyrighter_stringly_models.py']),
+        { errors: expectedFromMarkers('pyrighter_stringly_typed.py') }
+    );
+    validateResultsButBased(analyzeWithRules('pyrighter_stringly_ok.py', sliceARules), { errors: [] });
+});
+
+test('Slice B: core-logic dict bags, untyped dict access, and dataclasses.asdict() erasure', () => {
+    const sliceBRules = [
+        DiagnosticRule.reportDictRecord,
+        DiagnosticRule.reportUntypedDictAccess,
+        DiagnosticRule.reportDataclassErasure,
+    ];
+    validateResultsButBased(analyzeWithRules('pyrighter_dict_bags.py', sliceBRules), {
+        errors: expectedFromMarkers('pyrighter_dict_bags.py'),
     });
+    validateResultsButBased(analyzeWithRules('pyrighter_dict_bags_ok.py', sliceBRules), { errors: [] });
+});
+
+test('Slice C: eager edge parsing (deserializers, edge bag returns, # type: ignore, scoped reportAny)', () => {
+    const sliceCRules = [
+        DiagnosticRule.reportUntypedDeserializer,
+        DiagnosticRule.reportEdgeBagReturn,
+        DiagnosticRule.reportTypeIgnoreComment,
+        DiagnosticRule.reportDictRecord,
+    ];
+    validateResultsButBased(analyzeWithRules('pyrighter_edge_parsing.py', sliceCRules), {
+        errors: expectedFromMarkers('pyrighter_edge_parsing.py'),
+    });
+    // Zero false positives even with reportAny=error enabled!
+    validateResultsButBased(
+        analyzeWithRules('pyrighter_edge_parsing_ok.py', [...sliceCRules, DiagnosticRule.reportAny]),
+        { errors: [] }
+    );
 });
 
 test('pyrighter rules are off in every upstream mode', () => {
     for (const mode of ['off', 'basic', 'standard', 'strict', 'recommended', 'all'] as const) {
         const ruleSet = ConfigOptions.getDiagnosticRuleSet(mode);
         for (const rule of pyrighterRules) {
-            expect([mode, ruleSet[rule]]).toEqual([mode, 'none']);
+            expect([mode, (ruleSet as any)[rule]]).toEqual([mode, 'none']);
         }
     }
 });
 
-test('pyrighter mode is the default and makes every pyrighter rule an error', () => {
+test('pyrighter mode is the default and sets every pyrighter & proof rule to error', () => {
+    const proofRules = [
+        DiagnosticRule.reportMatchNotExhaustive,
+        DiagnosticRule.reportUnnecessaryComparison,
+        DiagnosticRule.reportUnnecessaryContains,
+        DiagnosticRule.reportAny,
+        DiagnosticRule.reportExplicitAny,
+        DiagnosticRule.reportIgnoreCommentWithoutRule,
+        DiagnosticRule.reportUnnecessaryTypeIgnoreComment,
+        DiagnosticRule.reportUnnecessaryCast,
+    ];
     for (const ruleSet of [
         BasedConfigOptions.getDiagnosticRuleSet(),
         ConfigOptions.getDiagnosticRuleSet('pyrighter'),
     ]) {
-        for (const rule of pyrighterRules) {
-            expect(ruleSet[rule]).toBe('error');
+        for (const rule of [...pyrighterRules, ...proofRules]) {
+            expect([rule, (ruleSet as any)[rule]]).toEqual([rule, 'error']);
         }
+    }
+});
+
+test('Slice D: dot-dir include & CLI paths work with defaultExcludes while keeping nested dot-dirs excluded', () => {
+    const { sp, root, service, tempFile } = createVfsService({
+        '/proj/src/app.py': 'x: int = 1\n',
+        '/proj/.github/scripts/ci_plan.py': 'x: int = 1\n',
+        '/proj/.github/scripts/sub/helper.py': 'x: int = 1\n',
+        '/proj/.github/scripts/.venv/lib.py': 'x: int = 1\n',
+        '/proj/.github/scripts/.hidden.py': 'x: int = 1\n',
+        '/proj/.claude/hooks/guard.py': 'x: int = 1\n',
+        '/proj/.venv/site.py': 'x: int = 1\n',
+        '/proj/.git/hook.py': 'x: int = 1\n',
+        '/proj/pyproject.toml': `[tool.pyrighter]\ninclude = ["src", ".github/scripts", ".claude/hooks"]\n`,
+    });
+    try {
+        service.setOptions(new CommandLineOptions(root, false));
+        const tracked = service
+            .test_getFileNamesFromFileSpecs()
+            .map((u) => u.getPath())
+            .sort();
+        expect(tracked).toEqual([
+            '/proj/.claude/hooks/guard.py',
+            '/proj/.github/scripts/ci_plan.py',
+            '/proj/.github/scripts/sub/helper.py',
+            '/proj/src/app.py',
+        ]);
+        const cfg = service.getConfigOptions();
+        expect(matchFileSpecs(cfg, Uri.file('/proj/.github/scripts/ci_plan.py', sp))).toBe(true);
+        expect(matchFileSpecs(cfg, Uri.file('/proj/.github/scripts/.hidden.py', sp))).toBe(false);
+        expect(matchFileSpecs(cfg, Uri.file('/proj/.github/scripts/.venv/lib.py', sp))).toBe(false);
+    } finally {
+        service.dispose();
+        tempFile.dispose();
+    }
+});
+
+test('Slice D: explicit user exclude overrides included dot-dir and useDefaultExcludes JSON option works', () => {
+    const { sp, host, root, service, tempFile } = createVfsService({
+        '/proj/.github/scripts/ci_plan.py': 'x: int = 1\n',
+        '/proj/.github/scripts/legacy.py': 'x: int = 1\n',
+        '/proj/pyproject.toml': `[tool.pyrighter]\ninclude = [".github/scripts"]\nexclude = [".github/scripts/legacy.py"]\n`,
+    });
+    try {
+        service.setOptions(new CommandLineOptions(root, false));
+        const tracked = service
+            .test_getFileNamesFromFileSpecs()
+            .map((u) => u.getPath())
+            .sort();
+        expect(tracked).toEqual(['/proj/.github/scripts/ci_plan.py']);
+
+        const cfg = new ConfigOptions(root);
+        const errors: string[] = [];
+        const errSp = createServiceProvider(
+            new TestFileSystem(false, { cwd: '/proj', files: {} }),
+            {
+                error: (m: string) => errors.push(m),
+                warn: () => {},
+                info: () => {},
+                log: () => {},
+            },
+            tempFile
+        );
+        cfg.initializeFromJson({ useDefaultExcludes: false }, root, errSp, host);
+        expect(errors).toEqual([]);
+        expect(cfg.useDefaultExcludes).toBe(false);
+        expect(sp).toBeDefined();
+    } finally {
+        service.dispose();
+        tempFile.dispose();
+    }
+});
+
+test('Slice D: workflow DSL & CI plan files auto-elevate to strict unless opted out; non-CI plan files stay basic', () => {
+    const enumSnippet = `from enum import Enum
+
+class Mode(Enum):
+    A = 1
+    B = 2
+
+def handle(m: Mode) -> int:
+    match m:
+        case Mode.A:
+            return 1
+`;
+    const { root, service, tempFile } = createVfsService({
+        '/proj/pyrightconfig.json': JSON.stringify({ typeCheckingMode: 'basic' }),
+        '/proj/ci/ci_plan.py': enumSnippet,
+        '/proj/ci/opted_out_plan.py': `# pyright: basic\n${enumSnippet}`,
+        '/proj/src/billing_plan.py': enumSnippet,
+    });
+    try {
+        service.setOptions(new CommandLineOptions(root, false));
+        const program = service.test_program;
+        program.setTrackedFiles(service.test_getFileNamesFromFileSpecs());
+        while (program.analyze()) {
+            // drain analysis
+        }
+        const diags = program.getDiagnostics(service.getConfigOptions());
+        const rulesFor = (suffix: string) =>
+            diags.find((f) => f.fileUri.getPath().endsWith(suffix))?.diagnostics.map((d) => d.getRule()) ?? [];
+        expect(rulesFor('/ci/ci_plan.py')).toContain(DiagnosticRule.reportMatchNotExhaustive);
+        expect(rulesFor('/ci/opted_out_plan.py')).not.toContain(DiagnosticRule.reportMatchNotExhaustive);
+        expect(rulesFor('/src/billing_plan.py')).not.toContain(DiagnosticRule.reportMatchNotExhaustive);
+    } finally {
+        service.dispose();
+        tempFile.dispose();
+    }
+});
+
+test('Slice E: composable pyrighterRules under [tool.pyrighter] + typeCheckingMode=basic and # pyright: strict', () => {
+    const snippet = `x = 1\n`;
+    const { sp, root, service, tempFile } = createVfsService({
+        '/proj/pyproject.toml': `[tool.pyrighter]\ntypeCheckingMode = "basic"\ninclude = ["src"]\n`,
+        '/proj/src/a.py': snippet,
+        '/proj/src/b.py': `# pyright: strict\n${snippet}`,
+        '/proj/src/c.py': `# pyright: basic\n${snippet}`,
+        '/proj/src/d.py': `# pyright: reportDictRecord=none\n${snippet}`,
+    });
+    try {
+        service.setOptions(new CommandLineOptions(root, false));
+        const cfg = service.getConfigOptions();
+        expect(cfg.diagnosticRuleSet.reportDictRecord).toBe('error');
+        expect(cfg.diagnosticRuleSet.reportStringlyTyped).toBe('error');
+        expect(cfg.diagnosticRuleSet.reportStrEnum).toBe('error');
+        expect(cfg.diagnosticRuleSet.reportUntypedDeserializer).toBe('error');
+        expect(cfg.diagnosticRuleSet.reportAny).toBe('none'); // basic mode stays basic!
+
+        const program = service.test_program;
+        program.setTrackedFiles(service.test_getFileNamesFromFileSpecs());
+        while (program.analyze()) {
+            // drain analysis
+        }
+        const ruleSetFor = (p: string): DiagnosticRuleSet =>
+            Reflect.get(program.getSourceFile(Uri.file(p, sp))!, '_diagnosticRuleSet');
+        for (const p of ['/proj/src/a.py', '/proj/src/b.py', '/proj/src/c.py']) {
+            expect(ruleSetFor(p).reportDictRecord).toBe('error');
+            expect(ruleSetFor(p).reportStringlyTyped).toBe('error');
+            expect(ruleSetFor(p).reportStrEnum).toBe('error');
+        }
+        // # pyright: strict enables strict rules while keeping pyrighter rules
+        expect(ruleSetFor('/proj/src/b.py').reportMatchNotExhaustive).toBe('error');
+        // Explicit per-rule file override still wins
+        expect(ruleSetFor('/proj/src/d.py').reportDictRecord).toBe('none');
+        expect(ruleSetFor('/proj/src/d.py').reportStrEnum).toBe('error');
+    } finally {
+        service.dispose();
+        tempFile.dispose();
+    }
+});
+
+test('Slice E: baselineFilePath prefers .pyrighter/baseline.json and falls back to .basedpyright/baseline.json', () => {
+    const tempFile = new RealTempFile();
+    try {
+        const fsEmpty = new TestFileSystem(false, { cwd: '/proj', files: {} });
+        const sp = createServiceProvider(fsEmpty, new NullConsole(), tempFile);
+        const root = Uri.file('/proj', sp);
+        const cfg = new ConfigOptions(root);
+        expect(baselineFilePath(cfg, fsEmpty).getPath()).toBe('/proj/.pyrighter/baseline.json');
+
+        const fsLegacy = new TestFileSystem(false, {
+            cwd: '/proj',
+            files: { '/proj/.basedpyright/baseline.json': '{"files": {}}' },
+        });
+        expect(baselineFilePath(cfg, fsLegacy).getPath()).toBe('/proj/.basedpyright/baseline.json');
+
+        const fsBoth = new TestFileSystem(false, {
+            cwd: '/proj',
+            files: {
+                '/proj/.basedpyright/baseline.json': '{"files": {}}',
+                '/proj/.pyrighter/baseline.json': '{"files": {}}',
+            },
+        });
+        expect(baselineFilePath(cfg, fsBoth).getPath()).toBe('/proj/.pyrighter/baseline.json');
+    } finally {
+        tempFile.dispose();
     }
 });
 

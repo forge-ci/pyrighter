@@ -11,6 +11,7 @@ import { Range } from './common/textRange';
 import { add, isEqual } from 'lodash';
 import { ConsoleInterface, StandardConsole } from './common/console';
 import { ConfigOptions } from './common/configOptions';
+import { toolName } from './constants';
 import isCI from 'is-ci';
 
 export interface BaselinedDiagnostic {
@@ -70,7 +71,7 @@ export class BaselineHandler {
     }
 
     get fileUri() {
-        return this.configOptions.baselineFile || baselineFilePath(this.configOptions);
+        return this.configOptions.baselineFile || baselineFilePath(this.configOptions, this._fs);
     }
 
     getContents = (): BaselineData | undefined => {
@@ -174,7 +175,7 @@ export class BaselineHandler {
                     );
                     if (isCI) {
                         this._console.error(
-                            `hint: ${repr} is the default behavior in CI. to change this, run basedpyright with \`--baselinemode=auto\``
+                            `hint: ${repr} is the default behavior in CI. to change this, run ${toolName} with \`--baselinemode=auto\``
                         );
                     }
                 } else {
@@ -191,9 +192,10 @@ export class BaselineHandler {
                 return undefined;
             }
         }
-        return `updated ${this.configOptions.projectRoot.getRelativePath(
-            baselineFilePath(this.configOptions)
-        )} with ${pluralize(newErrorCount, 'error')} (${summary})`;
+        return `updated ${this.configOptions.projectRoot.getRelativePath(this.fileUri)} with ${pluralize(
+            newErrorCount,
+            'error'
+        )} (${summary})`;
     };
 
     sortDiagnosticsAndMatchBaseline = (
@@ -350,5 +352,16 @@ export class BaselineHandler {
 
 const lineCount = (range: Range) => range.end.line - range.start.line + 1;
 
-export const baselineFilePath = (configOptions: ConfigOptions) =>
-    configOptions.baselineFile ?? configOptions.projectRoot.combinePaths('.basedpyright/baseline.json');
+export const baselineFilePath = (configOptions: ConfigOptions, fs?: FileSystem) => {
+    if (configOptions.baselineFile) {
+        return configOptions.baselineFile;
+    }
+    const pyrighterPath = configOptions.projectRoot.combinePaths('.pyrighter/baseline.json');
+    if (fs && !fileExists(fs, pyrighterPath)) {
+        const legacyPath = configOptions.projectRoot.combinePaths('.basedpyright/baseline.json');
+        if (fileExists(fs, legacyPath)) {
+            return legacyPath;
+        }
+    }
+    return pyrighterPath;
+};

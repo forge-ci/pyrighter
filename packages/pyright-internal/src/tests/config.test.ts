@@ -1063,7 +1063,7 @@ describe(`config test'}`, () => {
         // as far as i can tell the typeCheckingMode value isn't saved anywhere, so we instead just check some options
         // that are typically disabled by default unless typeCheckingMode is set to `"recommended"`
         assert(configOptions.diagnosticRuleSet.deprecateTypingAliases);
-        assert.equal(configOptions.diagnosticRuleSet.reportAny, 'warning');
+        assert.equal(configOptions.diagnosticRuleSet.reportAny, 'error');
     });
 
     function createAnalyzer(console?: ConsoleInterface) {

@@ -8,7 +8,7 @@
  * by the binder and checker.
  */
 
-import { DiagnosticRuleSet, ExecutionEnvironment } from '../common/configOptions';
+import { DiagnosticRuleSet, ExecutionEnvironment, PyrighterOptions } from '../common/configOptions';
 import { TextRangeDiagnosticSink } from '../common/diagnosticSink';
 import { PythonVersion, pythonVersion3_14 } from '../common/pythonVersion';
 import { TextRange } from '../common/textRange';
@@ -64,6 +64,9 @@ export interface AnalyzerFileInfo {
     isThirdParty: boolean;
     ipythonMode: IPythonMode;
     accessedSymbolSet: Set<number>;
+    // pyrighter: source text for edge-directive comments + pyrighter-specific rule config.
+    sourceText?: string;
+    pyrighterOptions?: PyrighterOptions;
 }
 
 export function isAnnotationEvaluationPostponed(fileInfo: AnalyzerFileInfo) {

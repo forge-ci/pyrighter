@@ -18,7 +18,7 @@ import {
     CommandLineLanguageServerOptions,
     CommandLineOptions,
 } from '../common/commandLineOptions';
-import { BasedConfigOptions, ConfigOptions, matchFileSpecs } from '../common/configOptions';
+import { BasedConfigOptions, ConfigOptions, matchFileSpecs, PYRIGHTER_TOML_SECTION } from '../common/configOptions';
 import { ConsoleInterface, LogLevel, NoErrorConsole, StandardConsole, log } from '../common/console';
 import { isPromise, isString } from '../common/core';
 import { Diagnostic } from '../common/diagnostic';
@@ -938,7 +938,8 @@ export class AnalyzerService {
         // precedence over `include` — a directory auto-detected as a virtual environment stays
         // excluded even when it is explicitly included. When disabled, no default excludes are
         // added and virtual-environment auto-detection is left off, so nothing is auto-excluded.
-        const useDefaultExcludes = commandLineOptions.configSettings.useDefaultExcludes ?? true;
+        const useDefaultExcludes =
+            configOptions.useDefaultExcludes ?? commandLineOptions.configSettings.useDefaultExcludes ?? true;
         if (useDefaultExcludes) {
             // Deduplicate against patterns the user already listed (by compiled regex source) so
             // specifying a custom exclude never silently drops — or duplicates — the defaults.
@@ -949,6 +950,9 @@ export class AnalyzerService {
                     return;
                 }
 
+                if (exclude === '**/.*') {
+                    fileSpec.isAutoDotExclude = true;
+                }
                 this._console.info(`Auto-excluding ${exclude}`);
                 existingExcludeRegExps.add(fileSpec.regExp.source);
                 configOptions.exclude.push(fileSpec);
@@ -1360,6 +1364,11 @@ export class AnalyzerService {
                     const toml = configObj.tool as Record<string, object>;
                     // pyrighter: [tool.pyrighter] wins; [tool.basedpyright] / [tool.pyright] are fallbacks
                     if (toml.pyrighter) {
+                        Object.defineProperty(toml.pyrighter, PYRIGHTER_TOML_SECTION, {
+                            value: true,
+                            enumerable: false,
+                            configurable: true,
+                        });
                         return toml.pyrighter;
                     }
                     if (toml.basedpyright && toml.pyright) {
