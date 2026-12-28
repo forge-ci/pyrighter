@@ -876,7 +876,11 @@ export class SourceFile {
                 // Is this file in a "strict" path or a workflow DSL / CI plan module (#7, #9)?
                 const isWorkflowDslStrict =
                     configOptions.strictWorkflowDsl &&
-                    isWorkflowDslModule(this._uri, parseFileResults.parserOutput.importedModules);
+                    isWorkflowDslModule(
+                        this._uri,
+                        parseFileResults.parserOutput.importedModules,
+                        configOptions.projectRoot
+                    );
                 const useStrict =
                     isWorkflowDslStrict ||
                     configOptions.strict.find((strictFileSpec) => this._uri.matchesRegex(strictFileSpec.regExp)) !==

@@ -71,7 +71,14 @@ function analyzeWithRules(sample: string, rules: DiagnosticRule[], extraSamples:
 }
 
 function createVfsService(files: Record<string, string>, rootPath = '/proj') {
-    const vfs = new TestFileSystem(false, { cwd: normalizeSlashes(rootPath), files });
+    const normalizedFiles: Record<string, string> = {};
+    for (const [k, v] of Object.entries(files)) {
+        normalizedFiles[normalizeSlashes(k)] = v;
+    }
+    const vfs = new TestFileSystem(/* ignoreCase */ true, {
+        cwd: normalizeSlashes('/'),
+        files: normalizedFiles,
+    });
     const cons = new NullConsole();
     const tempFile = new RealTempFile();
     const sp = createServiceProvider(vfs, cons, tempFile);
@@ -190,7 +197,7 @@ test('Slice D: dot-dir include & CLI paths work with defaultExcludes while keepi
         service.setOptions(new CommandLineOptions(root, false));
         const tracked = service
             .test_getFileNamesFromFileSpecs()
-            .map((u) => u.getPath())
+            .map((u) => u.getPath().replace(/\\/g, '/'))
             .sort();
         expect(tracked).toEqual([
             '/proj/.claude/hooks/guard.py',
@@ -199,9 +206,9 @@ test('Slice D: dot-dir include & CLI paths work with defaultExcludes while keepi
             '/proj/src/app.py',
         ]);
         const cfg = service.getConfigOptions();
-        expect(matchFileSpecs(cfg, Uri.file('/proj/.github/scripts/ci_plan.py', sp))).toBe(true);
-        expect(matchFileSpecs(cfg, Uri.file('/proj/.github/scripts/.hidden.py', sp))).toBe(false);
-        expect(matchFileSpecs(cfg, Uri.file('/proj/.github/scripts/.venv/lib.py', sp))).toBe(false);
+        expect(matchFileSpecs(cfg, Uri.file(normalizeSlashes('/proj/.github/scripts/ci_plan.py'), sp))).toBe(true);
+        expect(matchFileSpecs(cfg, Uri.file(normalizeSlashes('/proj/.github/scripts/.hidden.py'), sp))).toBe(false);
+        expect(matchFileSpecs(cfg, Uri.file(normalizeSlashes('/proj/.github/scripts/.venv/lib.py'), sp))).toBe(false);
     } finally {
         service.dispose();
         tempFile.dispose();
@@ -218,14 +225,14 @@ test('Slice D: explicit user exclude overrides included dot-dir and useDefaultEx
         service.setOptions(new CommandLineOptions(root, false));
         const tracked = service
             .test_getFileNamesFromFileSpecs()
-            .map((u) => u.getPath())
+            .map((u) => u.getPath().replace(/\\/g, '/'))
             .sort();
         expect(tracked).toEqual(['/proj/.github/scripts/ci_plan.py']);
 
         const cfg = new ConfigOptions(root);
         const errors: string[] = [];
         const errSp = createServiceProvider(
-            new TestFileSystem(false, { cwd: '/proj', files: {} }),
+            new TestFileSystem(/* ignoreCase */ true, { cwd: normalizeSlashes('/'), files: {} }),
             {
                 error: (m: string) => errors.push(m),
                 warn: () => {},
@@ -271,7 +278,9 @@ def handle(m: Mode) -> int:
         }
         const diags = program.getDiagnostics(service.getConfigOptions());
         const rulesFor = (suffix: string) =>
-            diags.find((f) => f.fileUri.getPath().endsWith(suffix))?.diagnostics.map((d) => d.getRule()) ?? [];
+            diags
+                .find((f) => f.fileUri.getPath().replace(/\\/g, '/').endsWith(suffix))
+                ?.diagnostics.map((d) => d.getRule()) ?? [];
         expect(rulesFor('/ci/ci_plan.py')).toContain(DiagnosticRule.reportMatchNotExhaustive);
         expect(rulesFor('/ci/opted_out_plan.py')).not.toContain(DiagnosticRule.reportMatchNotExhaustive);
         expect(rulesFor('/src/billing_plan.py')).not.toContain(DiagnosticRule.reportMatchNotExhaustive);
@@ -305,7 +314,7 @@ test('Slice E: composable pyrighterRules under [tool.pyrighter] + typeCheckingMo
             // drain analysis
         }
         const ruleSetFor = (p: string): DiagnosticRuleSet =>
-            Reflect.get(program.getSourceFile(Uri.file(p, sp))!, '_diagnosticRuleSet');
+            Reflect.get(program.getSourceFile(Uri.file(normalizeSlashes(p), sp))!, '_diagnosticRuleSet');
         for (const p of ['/proj/src/a.py', '/proj/src/b.py', '/proj/src/c.py']) {
             expect(ruleSetFor(p).reportDictRecord).toBe('error');
             expect(ruleSetFor(p).reportStringlyTyped).toBe('error');
@@ -325,28 +334,102 @@ test('Slice E: composable pyrighterRules under [tool.pyrighter] + typeCheckingMo
 test('Slice E: baselineFilePath prefers .pyrighter/baseline.json and falls back to .basedpyright/baseline.json', () => {
     const tempFile = new RealTempFile();
     try {
-        const fsEmpty = new TestFileSystem(false, { cwd: '/proj', files: {} });
-        const sp = createServiceProvider(fsEmpty, new NullConsole(), tempFile);
-        const root = Uri.file('/proj', sp);
-        const cfg = new ConfigOptions(root);
-        expect(baselineFilePath(cfg, fsEmpty).getPath()).toBe('/proj/.pyrighter/baseline.json');
-
-        const fsLegacy = new TestFileSystem(false, {
-            cwd: '/proj',
-            files: { '/proj/.basedpyright/baseline.json': '{"files": {}}' },
+        const fsEmpty = new TestFileSystem(/* ignoreCase */ true, {
+            cwd: normalizeSlashes('/'),
+            files: { [normalizeSlashes('/proj/a.py')]: '' },
         });
-        expect(baselineFilePath(cfg, fsLegacy).getPath()).toBe('/proj/.basedpyright/baseline.json');
+        const sp = createServiceProvider(fsEmpty, new NullConsole(), tempFile);
+        const root = Uri.file(normalizeSlashes('/proj'), sp);
+        const cfg = new ConfigOptions(root);
+        expect(baselineFilePath(cfg, fsEmpty).getPath()).toBe(normalizeSlashes('/proj/.pyrighter/baseline.json'));
 
-        const fsBoth = new TestFileSystem(false, {
-            cwd: '/proj',
+        const fsLegacy = new TestFileSystem(/* ignoreCase */ true, {
+            cwd: normalizeSlashes('/'),
+            files: { [normalizeSlashes('/proj/.basedpyright/baseline.json')]: '{"files": {}}' },
+        });
+        expect(baselineFilePath(cfg, fsLegacy).getPath()).toBe(normalizeSlashes('/proj/.basedpyright/baseline.json'));
+
+        const fsBoth = new TestFileSystem(/* ignoreCase */ true, {
+            cwd: normalizeSlashes('/'),
             files: {
-                '/proj/.basedpyright/baseline.json': '{"files": {}}',
-                '/proj/.pyrighter/baseline.json': '{"files": {}}',
+                [normalizeSlashes('/proj/.basedpyright/baseline.json')]: '{"files": {}}',
+                [normalizeSlashes('/proj/.pyrighter/baseline.json')]: '{"files": {}}',
             },
         });
-        expect(baselineFilePath(cfg, fsBoth).getPath()).toBe('/proj/.pyrighter/baseline.json');
+        expect(baselineFilePath(cfg, fsBoth).getPath()).toBe(normalizeSlashes('/proj/.pyrighter/baseline.json'));
     } finally {
         tempFile.dispose();
+    }
+});
+
+test('Core-logic anti-hazard rules skip test files by default unless checkTests=true; workflow test files stay basic', () => {
+    const { service, sp, root, tempFile } = createVfsService({
+        '/proj/pyproject.toml': '[tool.pyrighter]\ntypeCheckingMode = "basic"\n',
+        '/proj/json.py': 'def loads(s: str) -> dict[str, str]:\n    return {}\n',
+        '/proj/ci/workflow_dsl.py': 'def make_job(name: str) -> str:\n    return name\n',
+        '/proj/tests/test_workflow_dsl.py':
+            'import json\nfrom ci import workflow_dsl\n' +
+            'def test_fixture(raw):\n' +
+            '    data = json.loads(raw)\n' +
+            '    assert data["status"] == "ok"\n' +
+            '    assert workflow_dsl.make_job("x") == "x"\n',
+        '/proj/app.py': 'from dataclasses import dataclass\n@dataclass(frozen=True)\nclass Note:\n    reason: str\n',
+    });
+    try {
+        const cmd = new CommandLineOptions(root, /* fromLanguageServer */ false);
+        service.setOptions(cmd);
+        const program = service.test_program;
+        program.setTrackedFiles(service.test_getFileNamesFromFileSpecs());
+        while (program.analyze()) {
+            // drain analysis
+        }
+        const testSf = program.getSourceFile(Uri.file(normalizeSlashes('/proj/tests/test_workflow_dsl.py'), sp));
+        expect(testSf).toBeDefined();
+        expect((Reflect.get(testSf!, '_diagnosticRuleSet') as DiagnosticRuleSet).reportUnknownParameterType).toBe(
+            'none'
+        );
+
+        const diags = program.getDiagnostics(program.configOptions);
+        const testRules = diags
+            .filter((d) => d.fileUri.getPath().replace(/\\/g, '/').endsWith('test_workflow_dsl.py'))
+            .flatMap((d) => d.diagnostics)
+            .map((d) => d.getRule());
+        expect(testRules).toEqual([]);
+        const appRules = diags
+            .filter((d) => d.fileUri.getPath().replace(/\\/g, '/').endsWith('app.py'))
+            .flatMap((d) => d.diagnostics)
+            .map((d) => d.getRule());
+        expect(appRules).not.toContain(DiagnosticRule.reportStringlyTypedField);
+    } finally {
+        service.dispose();
+        tempFile.dispose();
+    }
+
+    const checked = createVfsService({
+        '/proj/pyproject.toml': '[tool.pyrighter]\ntypeCheckingMode = "basic"\ncheckTests = true\n',
+        '/proj/json.py': 'def loads(s: str) -> dict[str, str]:\n    return {}\n',
+        '/proj/tests/test_sample.py':
+            'import json\ndef test_f(raw: str) -> None:\n    data = json.loads(raw)\n    assert data["status"] == "ok"\n',
+    });
+    try {
+        checked.service.setOptions(new CommandLineOptions(checked.root, /* fromLanguageServer */ false));
+        const checkedProg = checked.service.test_program;
+        checkedProg.setTrackedFiles(checked.service.test_getFileNamesFromFileSpecs());
+        while (checkedProg.analyze()) {
+            // drain analysis
+        }
+        const diags = checkedProg.getDiagnostics(checkedProg.configOptions);
+        const checkedRules = new Set(
+            diags
+                .filter((d) => d.fileUri.getPath().replace(/\\/g, '/').endsWith('test_sample.py'))
+                .flatMap((d) => d.diagnostics)
+                .map((d) => d.getRule())
+        );
+        expect(checkedRules.has(DiagnosticRule.reportUntypedDeserializer)).toBe(true);
+        expect(checkedRules.has(DiagnosticRule.reportUntypedDictAccess)).toBe(true);
+    } finally {
+        checked.service.dispose();
+        checked.tempFile.dispose();
     }
 });
 

@@ -462,6 +462,7 @@ export interface PyrighterOptions {
     edgeHelperModules: string[];
     extraDeserializers: string[];
     requireEdgeReason: boolean;
+    checkTests: boolean;
 }
 
 export const defaultPyrighterOptions = (): PyrighterOptions => ({
@@ -471,6 +472,7 @@ export const defaultPyrighterOptions = (): PyrighterOptions => ({
     edgeHelperModules: [],
     extraDeserializers: [],
     requireEdgeReason: false,
+    checkTests: false,
 });
 
 export const pyrighterAntiHazardRules: readonly DiagnosticRule[] = [
@@ -2150,6 +2152,13 @@ export class ConfigOptions {
                 console.error(`Config "requireEdgeReason" field must be true or false.`);
             } else {
                 this.pyrighterOptions = { ...this.pyrighterOptions, requireEdgeReason: configObj.requireEdgeReason };
+            }
+        }
+        if (configObj.checkTests !== undefined) {
+            if (typeof configObj.checkTests !== 'boolean') {
+                console.error(`Config "checkTests" field must be true or false.`);
+            } else {
+                this.pyrighterOptions = { ...this.pyrighterOptions, checkTests: configObj.checkTests };
             }
         }
         for (const listKey of [

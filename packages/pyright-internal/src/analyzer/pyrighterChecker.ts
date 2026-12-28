@@ -115,19 +115,34 @@ const EDGE_MARKER_RE = /#\s*(?:pyrighter|stringly|typing):\s*edge(?:\b|$)(?:\s*(
 const EDGE_HELPER_MODULE_RE = /#\s*pyrighter:\s*edge-helper(?:\b|$)/;
 const QUOTED_ALTERNATIVES_RE = /#.*?(["'][^"']+["'].*?){2,}/;
 const CLOSED_SET_FIELD_RE =
-    /(^|_)(mode|kind|state|status|phase|tier|policy|reason|outcome|result|verdict|trust|severity|class_name|runtime|action|role)$/;
+    /(^|_)(mode|kind|state|status|phase|tier|policy|outcome|result|verdict|trust|severity|class_name|runtime|action|role)$/;
 const CLOSED_SET_NAME_RE =
-    /(^|_)(mode|kind|state|status|phase|tier|policy|reason|outcome|result|verdict|trust|severity|class_name|runtime|action|role|event|backend|layer|lane|provider|origin)$/;
+    /(^|_)(mode|kind|state|status|phase|tier|policy|outcome|result|verdict|trust|severity|class_name|runtime|action|role|event|backend|layer|lane|provider|origin)$/;
 
 const WORKFLOW_CI_PATH_RE = /(^|\/)(\.github\/scripts|\.github\/actions|ci|ci_lint)\//;
 const WORKFLOW_PLAN_FILE_RE = /(_plan|_workflow_spec|workflow_dsl|workflow_plan_dsl)\.py$/;
+const TEST_FILE_BASENAME_RE = /(^|\/)(?:test_[^/]*\.py|[^/]*_test\.py|conftest\.py)$/;
+const TEST_DIR_SEGMENT_RE = /(^|\/)tests\/(?!samples\/)/;
+
+export function isTestFileUri(uri: Uri, rootUri?: Uri): boolean {
+    const normalizedPath = uri.getPath().replace(/\\/g, '/');
+    const normalizedRoot = rootUri ? rootUri.getPath().replace(/\\/g, '/') : '';
+    const rel =
+        normalizedRoot && normalizedPath.startsWith(normalizedRoot)
+            ? normalizedPath.slice(normalizedRoot.length)
+            : normalizedPath;
+    return TEST_FILE_BASENAME_RE.test(rel) || TEST_DIR_SEGMENT_RE.test(rel);
+}
 
 /**
  * Slice D (#7, #9): returns true when a file imports a typed workflow DSL module
  * (`ci_lint.workflow_dsl`, `workflow_plan_dsl`, `workflow_dsl`) or is a CI-scoped
- * workflow planner / spec file.
+ * workflow planner / spec file. Test modules are never auto-elevated.
  */
-export function isWorkflowDslModule(uri: Uri, importedModules: readonly ModuleImport[]): boolean {
+export function isWorkflowDslModule(uri: Uri, importedModules: readonly ModuleImport[], rootUri?: Uri): boolean {
+    if (isTestFileUri(uri, rootUri)) {
+        return false;
+    }
     for (const imp of importedModules) {
         const parts = imp.nameParts;
         if (parts.length === 0) {
@@ -211,6 +226,10 @@ export class PyrighterChecker extends ParseTreeWalker {
                 rules.reportEdgeBagReturn === 'none' &&
                 rules.reportUntypedObjectSignature === 'none')
         ) {
+            return;
+        }
+        const opts = fileInfo.pyrighterOptions ?? defaultPyrighterOptions();
+        if (!opts.checkTests && isTestFileUri(fileInfo.fileUri, fileInfo.executionEnvironment.root)) {
             return;
         }
         const checker = new PyrighterChecker(evaluator, fileInfo);

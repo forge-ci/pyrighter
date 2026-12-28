@@ -1126,6 +1126,11 @@
       "title": "Require a trailing reason after `# pyrighter: edge` comments (pyrighter)",
       "default": false
     },
+    "checkTests": {
+      "type": "boolean",
+      "title": "Run pyrighter core-logic anti-hazard rules inside test files (`test_*.py`, `*_test.py`, `tests/`) (pyrighter)",
+      "default": false
+    },
     "exemptEnumValueLeakage": {
       "type": "array",
       "items": { "type": "string" },
