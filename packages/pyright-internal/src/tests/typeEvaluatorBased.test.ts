@@ -62,12 +62,12 @@ test('default typeCheckingMode=recommended', () => {
             { line: 121, code: DiagnosticRule.reportUnknownParameterType },
             { line: 122, code: DiagnosticRule.reportUnnecessaryIsInstance },
             { line: 123, code: DiagnosticRule.reportUnknownVariableType },
-            { line: 133, code: DiagnosticRule.reportUnnecessaryComparison },
         ],
         errors: [
             { line: 16, code: DiagnosticRule.reportUninitializedInstanceVariable },
             { line: 113, code: DiagnosticRule.reportMissingTypeArgument },
             { line: 121, code: DiagnosticRule.reportMissingTypeArgument },
+            { line: 133, code: DiagnosticRule.reportUnnecessaryComparison },
         ],
         infos: [{ line: 95 }, { line: 98 }],
     });

@@ -597,7 +597,62 @@
     },
     "reportStringlyTyped": {
       "$ref": "#/definitions/diagnostic",
-      "title": "Controls reporting of a `str` compared against several string literals instead of an `enum.StrEnum` (pyrighter)",
+      "title": "Controls reporting of a `str` compared against closed-set string tag literals instead of a plain `enum.Enum` (pyrighter)",
+      "default": "none"
+    },
+    "reportStringlyTypedField": {
+      "$ref": "#/definitions/diagnostic",
+      "title": "Controls reporting of closed-set `str` fields on dataclasses, NamedTuples, and TypedDicts (pyrighter)",
+      "default": "none"
+    },
+    "reportEnumValueLeakage": {
+      "$ref": "#/definitions/diagnostic",
+      "title": "Controls reporting of `.value` / `.name` reads on first-party Enums outside edge functions (pyrighter)",
+      "default": "none"
+    },
+    "reportStringLiteralUnion": {
+      "$ref": "#/definitions/diagnostic",
+      "title": "Controls reporting of multi-member string `Literal[...]` unions outside edges (pyrighter)",
+      "default": "none"
+    },
+    "reportStrEnum": {
+      "$ref": "#/definitions/diagnostic",
+      "title": "Controls reporting of `StrEnum` / `(str, Enum)` subclasses and string comparisons (pyrighter)",
+      "default": "none"
+    },
+    "reportUntypedDictAccess": {
+      "$ref": "#/definitions/diagnostic",
+      "title": "Controls reporting of string-keyed subscript, `.get()`, `.pop()`, `.setdefault()`, `in`, and `.update()` on untyped dicts (pyrighter)",
+      "default": "none"
+    },
+    "reportDataclassErasure": {
+      "$ref": "#/definitions/diagnostic",
+      "title": "Controls reporting of `dataclasses.asdict()` erasing dataclasses into untyped dicts (pyrighter)",
+      "default": "none"
+    },
+    "reportUntypedDeserializer": {
+      "$ref": "#/definitions/diagnostic",
+      "title": "Controls reporting of raw `json.loads` / `yaml.safe_load` / `tomllib.loads` calls outside typed parse edges (pyrighter)",
+      "default": "none"
+    },
+    "reportEdgeBagReturn": {
+      "$ref": "#/definitions/diagnostic",
+      "title": "Controls reporting of parse edges and serializers returning untyped dict/JSON/object bags (pyrighter)",
+      "default": "none"
+    },
+    "reportTypeIgnoreComment": {
+      "$ref": "#/definitions/diagnostic",
+      "title": "Controls reporting of `# type: ignore` comments (pyrighter)",
+      "default": "none"
+    },
+    "reportPyrightIgnoreComment": {
+      "$ref": "#/definitions/diagnostic",
+      "title": "Controls reporting of `# pyright: ignore` comments (pyrighter, opt-in)",
+      "default": "none"
+    },
+    "reportUntypedObjectSignature": {
+      "$ref": "#/definitions/diagnostic",
+      "title": "Controls reporting of bare `object` in non-edge function signatures (pyrighter, opt-in)",
       "default": "none"
     },
     "reportEmptyAbstractUsage": {
@@ -1019,6 +1074,92 @@
     "reportStringlyTyped": {
       "$ref": "#/definitions/reportStringlyTyped"
     },
+    "reportStringlyTypedField": {
+      "$ref": "#/definitions/reportStringlyTypedField"
+    },
+    "reportEnumValueLeakage": {
+      "$ref": "#/definitions/reportEnumValueLeakage"
+    },
+    "reportStringLiteralUnion": {
+      "$ref": "#/definitions/reportStringLiteralUnion"
+    },
+    "reportStrEnum": {
+      "$ref": "#/definitions/reportStrEnum"
+    },
+    "reportUntypedDictAccess": {
+      "$ref": "#/definitions/reportUntypedDictAccess"
+    },
+    "reportDataclassErasure": {
+      "$ref": "#/definitions/reportDataclassErasure"
+    },
+    "reportUntypedDeserializer": {
+      "$ref": "#/definitions/reportUntypedDeserializer"
+    },
+    "reportEdgeBagReturn": {
+      "$ref": "#/definitions/reportEdgeBagReturn"
+    },
+    "reportTypeIgnoreComment": {
+      "$ref": "#/definitions/reportTypeIgnoreComment"
+    },
+    "reportPyrightIgnoreComment": {
+      "$ref": "#/definitions/reportPyrightIgnoreComment"
+    },
+    "reportUntypedObjectSignature": {
+      "$ref": "#/definitions/reportUntypedObjectSignature"
+    },
+    "pyrighterRules": {
+      "$ref": "#/definitions/diagnostic",
+      "title": "Composable default diagnostic level for pyrighter anti-hazard rules (pyrighter)"
+    },
+    "useDefaultExcludes": {
+      "type": "boolean",
+      "title": "Whether to apply built-in default excludes (**/node_modules, **/__pycache__, **/.*, **/__editable__.*)",
+      "default": true
+    },
+    "strictWorkflowDsl": {
+      "type": "boolean",
+      "title": "Auto-elevate workflow DSL and CI plan modules to strict checking unless opted out (pyrighter)",
+      "default": true
+    },
+    "requireEdgeReason": {
+      "type": "boolean",
+      "title": "Require a trailing reason after `# pyrighter: edge` comments (pyrighter)",
+      "default": false
+    },
+    "checkTests": {
+      "type": "boolean",
+      "title": "Run pyrighter core-logic anti-hazard rules inside test files (`test_*.py`, `*_test.py`, `tests/`) (pyrighter)",
+      "default": false
+    },
+    "exemptEnumValueLeakage": {
+      "type": "array",
+      "items": { "type": "string" },
+      "title": "Enum class names exempt from reportEnumValueLeakage (pyrighter)",
+      "default": ["EnvKey"]
+    },
+    "edgeFunctionPatterns": {
+      "type": "array",
+      "items": { "type": "string" },
+      "title": "Regex patterns for implicit parse-edge function names (pyrighter)",
+      "default": ["^_?parse_"]
+    },
+    "serializerFunctionPatterns": {
+      "type": "array",
+      "items": { "type": "string" },
+      "title": "Regex patterns for serializer/report function names checked by reportEdgeBagReturn (pyrighter)"
+    },
+    "edgeHelperModules": {
+      "type": "array",
+      "items": { "type": "string" },
+      "title": "Relative paths of low-level serialization helper modules exempt from edge-bag bans (pyrighter)",
+      "default": []
+    },
+    "extraDeserializers": {
+      "type": "array",
+      "items": { "type": "string" },
+      "title": "Additional fully-qualified deserializer functions checked by reportUntypedDeserializer (pyrighter)",
+      "default": []
+    },
     "reportEmptyAbstractUsage": {
       "$ref": "#/definitions/reportEmptyAbstractUsage"
     },
@@ -1413,6 +1554,39 @@
           },
           "reportStringlyTyped": {
             "$ref": "#/definitions/reportStringlyTyped"
+          },
+          "reportStringlyTypedField": {
+            "$ref": "#/definitions/reportStringlyTypedField"
+          },
+          "reportEnumValueLeakage": {
+            "$ref": "#/definitions/reportEnumValueLeakage"
+          },
+          "reportStringLiteralUnion": {
+            "$ref": "#/definitions/reportStringLiteralUnion"
+          },
+          "reportStrEnum": {
+            "$ref": "#/definitions/reportStrEnum"
+          },
+          "reportUntypedDictAccess": {
+            "$ref": "#/definitions/reportUntypedDictAccess"
+          },
+          "reportDataclassErasure": {
+            "$ref": "#/definitions/reportDataclassErasure"
+          },
+          "reportUntypedDeserializer": {
+            "$ref": "#/definitions/reportUntypedDeserializer"
+          },
+          "reportEdgeBagReturn": {
+            "$ref": "#/definitions/reportEdgeBagReturn"
+          },
+          "reportTypeIgnoreComment": {
+            "$ref": "#/definitions/reportTypeIgnoreComment"
+          },
+          "reportPyrightIgnoreComment": {
+            "$ref": "#/definitions/reportPyrightIgnoreComment"
+          },
+          "reportUntypedObjectSignature": {
+            "$ref": "#/definitions/reportUntypedObjectSignature"
           },
           "extraPaths": {
             "$ref": "#/definitions/extraPaths"

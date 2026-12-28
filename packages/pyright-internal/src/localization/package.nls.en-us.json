@@ -1844,11 +1844,24 @@
         "reportInvalidAbstractMethod": "`@abstractmethod` decorator is not allowed because this class is not abstract. Add `ABC` to its base classes or use `metaclass=ABCMeta`",
         "reportSelfClsDefault": "Parameter \"{name}\" must not have a default value",
         "reportSysPathMutation": "Do not modify `sys.path`: make the code a real package and run it with `uv run` / `uvx` instead",
-        "reportDictRecord": "Dict used as a record: `{type}`. Use a frozen `@dataclass` instead",
-        "reportDictRecordLiteral": "Dict literal with fixed string keys used as a record. Use a frozen `@dataclass` instead",
+        "reportDictRecord": "Dict used as a record or untyped bag: `{type}`. Use a frozen `@dataclass` or concrete `TypedDict` instead",
+        "reportDictRecordLiteral": "Untyped dict literal with fixed string keys used as a record. Use a frozen `@dataclass` or concrete `TypedDict` instead",
+        "reportDictRecordKwargs": "Untyped `dict(k=v, ...)` record construction. Use a frozen `@dataclass` or concrete `TypedDict` instead",
         "reportTupleRecord": "Fixed-length tuple used as a record: `{type}`. Use a frozen `@dataclass` (or `tuple[X, ...]` for a sequence) instead",
         "reportTupleRecordUnpack": "Unpacking `{name}()`, which returns the record tuple `{type}`. Return a frozen `@dataclass` instead",
-        "reportStringlyTyped": "`{name}` is compared against the string literals {values}. Use an `enum.StrEnum` instead"
+        "reportStringlyTyped": "`{name}` is compared against string tag literal(s) {values}. Use a plain `enum.Enum` parsed at the edge instead",
+        "reportStringlyTypedField": "Closed-set field `{name}` is typed as `str`. Use a plain `enum.Enum` (or `NewType` for free text) instead",
+        "reportEnumValueLeakage": "Reading `.{attr}` on enum `{name}` outside an edge function leaks stringly values into core logic. Pass the enum member directly and serialize only at the edge",
+        "reportStringLiteralUnion": "Closed-set string literal union `{type}`. Declare a plain `enum.Enum` instead",
+        "reportStrEnum": "`{name}` subclasses `StrEnum` / `(str, Enum)`, which silently compares equal to raw `str` and defeats type proofs. Use a plain `enum.Enum` instead",
+        "reportStrEnumComparison": "`{name}` (`StrEnum`) is compared against a raw string literal. Use a plain `enum.Enum` parsed at the edge instead",
+        "reportUntypedDictAccess": "Untyped string-keyed dict {op} ({key}) outside a typed edge. Parse into a frozen `@dataclass` or concrete `TypedDict` at the edge instead",
+        "reportDataclassErasure": "`dataclasses.asdict()` erases a dataclass into an untyped `dict[str, Any]`. Implement an explicit `to_wire()` method returning a `TypedDict` instead",
+        "reportUntypedDeserializer": "Raw deserializer `{name}()` called outside a typed parse edge (`parse_*` / `# pyrighter: edge` with concrete non-bag return type). Parse eagerly into typed structures at the edge",
+        "reportEdgeBagReturn": "Edge/serializer `{name}()` returns untyped bag `{type}`. Parse eagerly and return a frozen `@dataclass`, `Enum`, or concrete `TypedDict` instead",
+        "reportTypeIgnoreComment": "`# type: ignore` is banned in pyrighter mode. Fix the underlying type error or use a rule-specific `# pyright: ignore[ruleName]`",
+        "reportPyrightIgnoreComment": "`# pyright: ignore` is disallowed by `reportPyrightIgnoreComment`. Fix the underlying type error instead",
+        "reportUntypedObjectSignature": "Signature `{name}` uses untyped `object` outside a typed edge. Use a concrete domain type instead"
     },
     "DiagnosticAddendum": {
         "annotatedNotAllowed": {

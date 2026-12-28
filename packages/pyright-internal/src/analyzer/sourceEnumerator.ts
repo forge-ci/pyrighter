@@ -37,6 +37,7 @@ const pyprojectTomlFileName = 'pyproject.toml';
 interface DirToExplore {
     uri: Uri;
     includeRegExp: RegExp;
+    includeWildcardRoot: Uri;
     hasDirectoryWildcard: boolean;
 }
 
@@ -242,7 +243,7 @@ export class SourceEnumerator {
         }
 
         for (const file of files) {
-            if (FileSpec.matchIncludeFileSpec(dir.includeRegExp, this._excludes, file)) {
+            if (FileSpec.matchIncludeFileSpec(dir.includeRegExp, this._excludes, file, true, dir.includeWildcardRoot)) {
                 this._numFilesVisited++;
                 this._matches.set(file.key, file);
             }
@@ -254,7 +255,7 @@ export class SourceEnumerator {
             const fileName = file.fileName;
             if (
                 (fileName === pyrightConfigFileName || fileName === pyprojectTomlFileName) &&
-                !FileSpec.isInPath(file, this._excludes)
+                !FileSpec.isExcludedForInclude(file, this._excludes, dir.includeWildcardRoot)
             ) {
                 this._discoveredConfigFiles.set(file.key, file);
             }
@@ -262,10 +263,11 @@ export class SourceEnumerator {
 
         for (const subDir of directories.slice().reverse()) {
             if (subDir.matchesRegex(dir.includeRegExp) || dir.hasDirectoryWildcard) {
-                if (!FileSpec.isInPath(subDir, this._excludes)) {
+                if (!FileSpec.isExcludedForInclude(subDir, this._excludes, dir.includeWildcardRoot)) {
                     this._dirsToExplore.push({
                         uri: subDir,
                         includeRegExp: dir.includeRegExp,
+                        includeWildcardRoot: dir.includeWildcardRoot,
                         hasDirectoryWildcard: dir.hasDirectoryWildcard,
                     });
                 }
@@ -274,7 +276,7 @@ export class SourceEnumerator {
     }
 
     private _exploreInclude(includeSpec: FileSpec) {
-        if (FileSpec.isInPath(includeSpec.wildcardRoot, this._excludes)) {
+        if (FileSpec.isExcludedForInclude(includeSpec.wildcardRoot, this._excludes, includeSpec.wildcardRoot)) {
             return;
         }
 
@@ -296,6 +298,7 @@ export class SourceEnumerator {
             this._dirsToExplore.push({
                 uri: includeSpec.wildcardRoot,
                 includeRegExp: includeSpec.regExp,
+                includeWildcardRoot: includeSpec.wildcardRoot,
                 hasDirectoryWildcard: includeSpec.hasDirectoryWildcard,
             });
         } else {

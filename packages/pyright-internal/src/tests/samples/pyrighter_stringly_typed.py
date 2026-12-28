@@ -1,21 +1,75 @@
 # pyright: reportUnusedParameter=false, reportUnusedVariable=false, reportUnreachable=false
-# reportStringlyTyped: real-world origin -- agents threading `mode: str` through a program and branching on
-# `mode == "fast"` / `mode == "slow"` instead of declaring an `enum.StrEnum`.
-import sys
-from enum import StrEnum
-from typing import Literal
+# Slice A true-positive sample: STR001-STR005 / TYP004-TYP005
+from dataclasses import dataclass
+from enum import Enum, StrEnum
+from typing import Literal, NamedTuple
+
+from pyrighter_stringly_models import ImportedJob, ImportedMode, ImportedStrMode
+
+# --- reportStrEnum (STR005 / TYP005)
+class BadStrEnum(StrEnum):  # E: reportStrEnum
+    FAST = "fast"
+    SLOW = "slow"
 
 
-def handle(mode: str) -> int:
-    if mode == "fast":  # E: reportStringlyTyped
+class BadMixinEnum(str, Enum):  # E: reportStrEnum
+    ON = "on"
+    OFF = "off"
+
+
+class IndirectBase(str, Enum):  # E: reportStrEnum
+    pass
+
+
+class IndirectChild(IndirectBase):  # E: reportStrEnum
+    B = "b"
+
+
+def compare_strenum(m: BadStrEnum, imp: ImportedStrMode) -> bool:
+    a = m == "fast"  # E: reportStrEnum
+    b = imp == "a"  # E: reportStrEnum
+    return a or b
+
+
+# --- reportStringLiteralUnion (STR004 / TYP005)
+ModeLit = Literal["fast", "slow"]  # E: reportStringLiteralUnion
+SplitLit = Literal["a"] | Literal["b"]  # E: reportStringLiteralUnion
+
+
+def take_lit(level: Literal["low", "high"]) -> int:  # E: reportStringLiteralUnion
+    return 1
+
+
+# --- reportStringlyTypedField (STR002)
+StatusAlias = str | None
+
+
+@dataclass(frozen=True)
+class Record:
+    mode: str  # E: reportStringlyTypedField
+    trust_state: StatusAlias = None  # E: reportStringlyTypedField
+    label: str = "a"  # "alpha" | "beta"  # E: reportStringlyTypedField
+
+
+class RowTuple(NamedTuple):
+    kind: str  # E: reportStringlyTypedField
+
+
+# --- reportStringlyTyped (STR001 / TYP004)
+def multi_branch(flavor: str) -> int:
+    if flavor == "fast":  # E: reportStringlyTyped
         return 1
-    elif mode == "slow":  # E: reportStringlyTyped
+    elif flavor == "slow":  # E: reportStringlyTyped
         return 2
     return 0
 
 
-def membership(kind: str) -> bool:
-    return kind in ("a", "b")  # E: reportStringlyTyped
+def single_closed_set_name(status: str) -> bool:
+    return status == "failed"  # E: reportStringlyTyped
+
+
+def membership(x: str) -> bool:
+    return x in ("warm", "cold")  # E: reportStringlyTyped
 
 
 def matching(color: str) -> int:
@@ -28,43 +82,19 @@ def matching(color: str) -> int:
             return 0
 
 
-def literal_param(level: Literal["low", "high"]) -> int:
-    if level == "low":  # E: reportStringlyTyped
-        return 1
-    if level == "high":  # E: reportStringlyTyped
-        return 2
-    return 0
+def check_imported_job(job: ImportedJob) -> bool:
+    return job.state == "done" or job.state == "failed"  # E: reportStringlyTyped, reportStringlyTyped
 
 
-class Job:
-    def __init__(self, state: str) -> None:
-        self.state = state
-
-    def finished(self) -> bool:
-        return self.state == "done" or self.state == "failed"  # E: reportStringlyTyped, reportStringlyTyped
-
-
-# --- allowed
-class Mode(StrEnum):
+# --- reportEnumValueLeakage (STR003)
+class Mode(Enum):
     FAST = "fast"
     SLOW = "slow"
 
 
-def with_enum(mode: Mode) -> int:
-    return 1 if mode == Mode.FAST else 2
+def leak_member() -> list[str]:
+    return [Mode.FAST.value, Mode.FAST.name, ImportedMode.SLOW.value]  # E: reportEnumValueLeakage, reportEnumValueLeakage, reportEnumValueLeakage
 
 
-def single(name: str) -> bool:
-    return name == "x"
-
-
-def other_single(name: str) -> bool:
-    return name == "y"
-
-
-def platform() -> bool:
-    return sys.platform == "win32" or sys.platform == "darwin"
-
-
-if __name__ == "__main__":
-    pass
+def leak_instance(m: Mode) -> str:
+    return m.value  # E: reportEnumValueLeakage

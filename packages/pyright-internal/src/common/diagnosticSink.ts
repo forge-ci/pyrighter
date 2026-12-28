@@ -102,6 +102,10 @@ export class DiagnosticSink {
         appendArray(this._diagnosticList, diagsToAdd);
     }
 
+    filterDiagnostics(predicate: (diag: Diagnostic) => boolean) {
+        this._diagnosticList = this._diagnosticList.filter(predicate);
+    }
+
     getErrors() {
         return this._diagnosticList.filter((diag) => diag.category === DiagnosticCategory.Error);
     }

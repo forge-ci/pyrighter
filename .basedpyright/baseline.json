@@ -8,6 +8,22 @@
                     "endColumn": 23,
                     "lineCount": 1
                 }
+            },
+            {
+                "code": "reportDictRecord",
+                "range": {
+                    "startColumn": 25,
+                    "endColumn": 52,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDeserializer",
+                "range": {
+                    "startColumn": 55,
+                    "endColumn": 5,
+                    "lineCount": 3
+                }
             }
         ],
         "./build/py_latest/localization_helper.py": [
@@ -36,6 +52,14 @@
                 }
             },
             {
+                "code": "reportDictRecord",
+                "range": {
+                    "startColumn": 14,
+                    "endColumn": 51,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportDeprecated",
                 "range": {
                     "startColumn": 24,
@@ -48,6 +72,14 @@
                 "range": {
                     "startColumn": 45,
                     "endColumn": 67,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDeserializer",
+                "range": {
+                    "startColumn": 44,
+                    "endColumn": 56,
                     "lineCount": 1
                 }
             },
@@ -72,6 +104,14 @@
                 "range": {
                     "startColumn": 13,
                     "endColumn": 22,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportDictRecord",
+                "range": {
+                    "startColumn": 40,
+                    "endColumn": 51,
                     "lineCount": 1
                 }
             }
@@ -102,6 +142,14 @@
                 }
             },
             {
+                "code": "reportUntypedDeserializer",
+                "range": {
+                    "startColumn": 15,
+                    "endColumn": 9,
+                    "lineCount": 3
+                }
+            },
+            {
                 "code": "reportUnknownVariableType",
                 "range": {
                     "startColumn": 11,
@@ -122,6 +170,14 @@
                 "range": {
                     "startColumn": 38,
                     "endColumn": 41,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 14,
+                    "endColumn": 33,
                     "lineCount": 1
                 }
             },
@@ -158,6 +214,14 @@
                 }
             },
             {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 23,
+                    "endColumn": 50,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportUnknownVariableType",
                 "range": {
                     "startColumn": 8,
@@ -170,6 +234,14 @@
                 "range": {
                     "startColumn": 18,
                     "endColumn": 29,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 18,
+                    "endColumn": 44,
                     "lineCount": 1
                 }
             },
@@ -194,6 +266,22 @@
                 "range": {
                     "startColumn": 30,
                     "endColumn": 49,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 30,
+                    "endColumn": 55,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 15,
+                    "endColumn": 36,
                     "lineCount": 1
                 }
             },
@@ -238,6 +326,14 @@
                 }
             },
             {
+                "code": "reportTupleRecord",
+                "range": {
+                    "startColumn": 49,
+                    "endColumn": 86,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportExplicitAny",
                 "range": {
                     "startColumn": 81,
@@ -247,6 +343,14 @@
             },
             {
                 "code": "reportDictRecord",
+                "range": {
+                    "startColumn": 13,
+                    "endColumn": 50,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportTupleRecord",
                 "range": {
                     "startColumn": 13,
                     "endColumn": 50,
@@ -270,6 +374,14 @@
                 }
             },
             {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 19,
+                    "endColumn": 42,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportAny",
                 "range": {
                     "startColumn": 8,
@@ -282,6 +394,14 @@
                 "range": {
                     "startColumn": 23,
                     "endColumn": 34,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 23,
+                    "endColumn": 50,
                     "lineCount": 1
                 }
             },
@@ -318,6 +438,14 @@
                 }
             },
             {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 40,
+                    "endColumn": 66,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportDictRecord",
                 "range": {
                     "startColumn": 28,
@@ -350,6 +478,14 @@
                 }
             },
             {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 8,
+                    "endColumn": 31,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportAny",
                 "range": {
                     "startColumn": 12,
@@ -358,10 +494,26 @@
                 }
             },
             {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 23,
+                    "endColumn": 46,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportAny",
                 "range": {
                     "startColumn": 11,
                     "endColumn": 22,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 11,
+                    "endColumn": 38,
                     "lineCount": 1
                 }
             },
@@ -406,7 +558,31 @@
                 }
             },
             {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 15,
+                    "endColumn": 28,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 23,
+                    "endColumn": 36,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportAny",
+                "range": {
+                    "startColumn": 50,
+                    "endColumn": 73,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
                 "range": {
                     "startColumn": 50,
                     "endColumn": 73,
@@ -422,6 +598,70 @@
                 }
             },
             {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 48,
+                    "endColumn": 69,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 41,
+                    "endColumn": 65,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 11,
+                    "endColumn": 35,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 11,
+                    "endColumn": 36,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 40,
+                    "endColumn": 65,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 19,
+                    "endColumn": 44,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 50,
+                    "endColumn": 75,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 26,
+                    "endColumn": 39,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportAny",
                 "range": {
                     "startColumn": 25,
@@ -430,7 +670,23 @@
                 }
             },
             {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 25,
+                    "endColumn": 48,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportAny",
+                "range": {
+                    "startColumn": 25,
+                    "endColumn": 48,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
                 "range": {
                     "startColumn": 25,
                     "endColumn": 48,
@@ -446,9 +702,33 @@
                 }
             },
             {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 27,
+                    "endColumn": 57,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportAny",
                 "range": {
                     "startColumn": 27,
+                    "endColumn": 57,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 27,
+                    "endColumn": 57,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 33,
                     "endColumn": 57,
                     "lineCount": 1
                 }
@@ -462,10 +742,50 @@
                 }
             },
             {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 26,
+                    "endColumn": 49,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 54,
+                    "endColumn": 67,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportAny",
                 "range": {
                     "startColumn": 26,
                     "endColumn": 47,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 26,
+                    "endColumn": 47,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 52,
+                    "endColumn": 65,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 33,
+                    "endColumn": 57,
                     "lineCount": 1
                 }
             },
@@ -734,6 +1054,14 @@
                 }
             },
             {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 19,
+                    "endColumn": 47,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportUnknownVariableType",
                 "range": {
                     "startColumn": 8,
@@ -746,6 +1074,14 @@
                 "range": {
                     "startColumn": 26,
                     "endColumn": 37,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 26,
+                    "endColumn": 52,
                     "lineCount": 1
                 }
             },
@@ -766,6 +1102,14 @@
                 }
             },
             {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 18,
+                    "endColumn": 52,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportUnknownVariableType",
                 "range": {
                     "startColumn": 8,
@@ -782,10 +1126,26 @@
                 }
             },
             {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 22,
+                    "endColumn": 50,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportUnknownMemberType",
                 "range": {
                     "startColumn": 11,
                     "endColumn": 22,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 11,
+                    "endColumn": 28,
                     "lineCount": 1
                 }
             },
@@ -802,6 +1162,14 @@
                 "range": {
                     "startColumn": 34,
                     "endColumn": 45,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 34,
+                    "endColumn": 65,
                     "lineCount": 1
                 }
             },
@@ -886,10 +1254,26 @@
                 }
             },
             {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 51,
+                    "endColumn": 85,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportUnknownMemberType",
                 "range": {
                     "startColumn": 19,
                     "endColumn": 30,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 19,
+                    "endColumn": 54,
                     "lineCount": 1
                 }
             },
@@ -1176,6 +1560,14 @@
                 }
             },
             {
+                "code": "reportUntypedDeserializer",
+                "range": {
+                    "startColumn": 15,
+                    "endColumn": 59,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportAny",
                 "range": {
                     "startColumn": 8,
@@ -1188,6 +1580,14 @@
                 "range": {
                     "startColumn": 19,
                     "endColumn": 27,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 19,
+                    "endColumn": 48,
                     "lineCount": 1
                 }
             },
@@ -1256,6 +1656,14 @@
                 }
             },
             {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 8,
+                    "endColumn": 31,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportAny",
                 "range": {
                     "startColumn": 33,
@@ -1272,6 +1680,14 @@
                 }
             },
             {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 33,
+                    "endColumn": 59,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportAny",
                 "range": {
                     "startColumn": 12,
@@ -1280,10 +1696,26 @@
                 }
             },
             {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 23,
+                    "endColumn": 46,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportAny",
                 "range": {
                     "startColumn": 11,
                     "endColumn": 22,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 11,
+                    "endColumn": 38,
                     "lineCount": 1
                 }
             },
@@ -1320,6 +1752,14 @@
                 }
             },
             {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 12,
+                    "endColumn": 35,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportAny",
                 "range": {
                     "startColumn": 16,
@@ -1328,10 +1768,26 @@
                 }
             },
             {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 27,
+                    "endColumn": 50,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportAny",
                 "range": {
                     "startColumn": 15,
                     "endColumn": 26,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 15,
+                    "endColumn": 42,
                     "lineCount": 1
                 }
             },
@@ -1360,7 +1816,31 @@
                 }
             },
             {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 12,
+                    "endColumn": 47,
+                    "lineCount": 3
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 12,
+                    "endColumn": 49,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportAny",
+                "range": {
+                    "startColumn": 24,
+                    "endColumn": 49,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
                 "range": {
                     "startColumn": 24,
                     "endColumn": 49,
@@ -1384,6 +1864,14 @@
                 }
             },
             {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 20,
+                    "endColumn": 57,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportAny",
                 "range": {
                     "startColumn": 21,
@@ -1400,6 +1888,14 @@
                 }
             },
             {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 21,
+                    "endColumn": 56,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportAny",
                 "range": {
                     "startColumn": 21,
@@ -1409,6 +1905,14 @@
             },
             {
                 "code": "reportAny",
+                "range": {
+                    "startColumn": 21,
+                    "endColumn": 56,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
                 "range": {
                     "startColumn": 21,
                     "endColumn": 56,
@@ -1428,6 +1932,14 @@
                 "range": {
                     "startColumn": 18,
                     "endColumn": 71,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 18,
+                    "endColumn": 67,
                     "lineCount": 1
                 }
             },
@@ -1456,6 +1968,14 @@
                 }
             },
             {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 25,
+                    "endColumn": 67,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportAny",
                 "range": {
                     "startColumn": 25,
@@ -1465,6 +1985,14 @@
             },
             {
                 "code": "reportAny",
+                "range": {
+                    "startColumn": 25,
+                    "endColumn": 65,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
                 "range": {
                     "startColumn": 25,
                     "endColumn": 65,
@@ -1484,6 +2012,14 @@
                 "range": {
                     "startColumn": 42,
                     "endColumn": 49,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 19,
+                    "endColumn": 35,
                     "lineCount": 1
                 }
             },
@@ -1512,7 +2048,23 @@
                 }
             },
             {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 37,
+                    "endColumn": 63,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportAny",
+                "range": {
+                    "startColumn": 32,
+                    "endColumn": 65,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
                 "range": {
                     "startColumn": 32,
                     "endColumn": 65,
@@ -1532,6 +2084,46 @@
                 "range": {
                     "startColumn": 70,
                     "endColumn": 75,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 34,
+                    "endColumn": 60,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 22,
+                    "endColumn": 49,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 15,
+                    "endColumn": 31,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 19,
+                    "endColumn": 52,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 19,
+                    "endColumn": 53,
                     "lineCount": 1
                 }
             },
@@ -1608,6 +2200,14 @@
                 }
             },
             {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 108,
+                    "endColumn": 152,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportAny",
                 "range": {
                     "startColumn": 175,
@@ -1616,7 +2216,23 @@
                 }
             },
             {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 175,
+                    "endColumn": 250,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportAny",
+                "range": {
+                    "startColumn": 211,
+                    "endColumn": 249,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
                 "range": {
                     "startColumn": 211,
                     "endColumn": 249,
@@ -1738,6 +2354,14 @@
                 }
             },
             {
+                "code": "reportUntypedDeserializer",
+                "range": {
+                    "startColumn": 11,
+                    "endColumn": 36,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportUnknownParameterType",
                 "range": {
                     "startColumn": 4,
@@ -1806,6 +2430,46 @@
                 "range": {
                     "startColumn": 8,
                     "endColumn": 15,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 18,
+                    "endColumn": 63,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 18,
+                    "endColumn": 52,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 18,
+                    "endColumn": 38,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 8,
+                    "endColumn": 31,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 8,
+                    "endColumn": 32,
                     "lineCount": 1
                 }
             },
@@ -1882,6 +2546,38 @@
                 }
             },
             {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 8,
+                    "endColumn": 40,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 8,
+                    "endColumn": 28,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 8,
+                    "endColumn": 42,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 8,
+                    "endColumn": 28,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportUnknownArgumentType",
                 "range": {
                     "startColumn": 16,
@@ -1922,6 +2618,38 @@
                 }
             },
             {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 8,
+                    "endColumn": 40,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 8,
+                    "endColumn": 28,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 8,
+                    "endColumn": 42,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 8,
+                    "endColumn": 28,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportUnknownArgumentType",
                 "range": {
                     "startColumn": 16,
@@ -1946,6 +2674,14 @@
                 }
             },
             {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 8,
+                    "endColumn": 35,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportUnknownArgumentType",
                 "range": {
                     "startColumn": 16,
@@ -1966,6 +2702,14 @@
                 "range": {
                     "startColumn": 8,
                     "endColumn": 17,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 8,
+                    "endColumn": 30,
                     "lineCount": 1
                 }
             },
@@ -2090,50 +2834,10 @@
                 }
             },
             {
-                "code": "reportUnknownArgumentType",
-                "range": {
-                    "startColumn": 16,
-                    "endColumn": 36,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportUnknownArgumentType",
-                "range": {
-                    "startColumn": 38,
-                    "endColumn": 47,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportUnknownVariableType",
+                "code": "reportUntypedDictAccess",
                 "range": {
                     "startColumn": 8,
-                    "endColumn": 17,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportUnknownArgumentType",
-                "range": {
-                    "startColumn": 16,
-                    "endColumn": 36,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportUnknownArgumentType",
-                "range": {
-                    "startColumn": 38,
-                    "endColumn": 47,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportUnknownVariableType",
-                "range": {
-                    "startColumn": 8,
-                    "endColumn": 17,
+                    "endColumn": 33,
                     "lineCount": 1
                 }
             },
@@ -2162,6 +2866,14 @@
                 }
             },
             {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 8,
+                    "endColumn": 41,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportUnknownArgumentType",
                 "range": {
                     "startColumn": 16,
@@ -2186,6 +2898,14 @@
                 }
             },
             {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 8,
+                    "endColumn": 33,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportUnknownArgumentType",
                 "range": {
                     "startColumn": 16,
@@ -2206,6 +2926,94 @@
                 "range": {
                     "startColumn": 8,
                     "endColumn": 17,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 8,
+                    "endColumn": 58,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUnknownArgumentType",
+                "range": {
+                    "startColumn": 16,
+                    "endColumn": 36,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUnknownArgumentType",
+                "range": {
+                    "startColumn": 38,
+                    "endColumn": 47,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUnknownVariableType",
+                "range": {
+                    "startColumn": 8,
+                    "endColumn": 17,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 8,
+                    "endColumn": 41,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 8,
+                    "endColumn": 28,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUnknownArgumentType",
+                "range": {
+                    "startColumn": 16,
+                    "endColumn": 36,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUnknownArgumentType",
+                "range": {
+                    "startColumn": 38,
+                    "endColumn": 47,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUnknownVariableType",
+                "range": {
+                    "startColumn": 8,
+                    "endColumn": 17,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 8,
+                    "endColumn": 54,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 8,
+                    "endColumn": 28,
                     "lineCount": 1
                 }
             },
@@ -2246,6 +3054,14 @@
                 "range": {
                     "startColumn": 8,
                     "endColumn": 17,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 8,
+                    "endColumn": 35,
                     "lineCount": 1
                 }
             },
@@ -2270,6 +3086,30 @@
                 "range": {
                     "startColumn": 8,
                     "endColumn": 17,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 8,
+                    "endColumn": 50,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 8,
+                    "endColumn": 42,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 8,
+                    "endColumn": 28,
                     "lineCount": 1
                 }
             },
@@ -2322,6 +3162,14 @@
                 }
             },
             {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 8,
+                    "endColumn": 28,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportUnknownArgumentType",
                 "range": {
                     "startColumn": 12,
@@ -2370,6 +3218,14 @@
                 }
             },
             {
+                "code": "reportUntypedDeserializer",
+                "range": {
+                    "startColumn": 19,
+                    "endColumn": 9,
+                    "lineCount": 9
+                }
+            },
+            {
                 "code": "reportAny",
                 "range": {
                     "startColumn": 8,
@@ -2378,10 +3234,26 @@
                 }
             },
             {
+                "code": "reportUntypedDeserializer",
+                "range": {
+                    "startColumn": 17,
+                    "endColumn": 9,
+                    "lineCount": 5
+                }
+            },
+            {
                 "code": "reportOptionalMemberAccess",
                 "range": {
                     "startColumn": 43,
                     "endColumn": 48,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 12,
+                    "endColumn": 35,
                     "lineCount": 1
                 }
             },
@@ -2394,10 +3266,26 @@
                 }
             },
             {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 60,
+                    "endColumn": 79,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportAny",
                 "range": {
                     "startColumn": 12,
                     "endColumn": 19,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 23,
+                    "endColumn": 41,
                     "lineCount": 1
                 }
             },
@@ -2418,10 +3306,26 @@
                 }
             },
             {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 27,
+                    "endColumn": 46,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportAny",
                 "range": {
                     "startColumn": 50,
                     "endColumn": 78,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 50,
+                    "endColumn": 71,
                     "lineCount": 1
                 }
             },
@@ -2442,10 +3346,42 @@
                 }
             },
             {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 16,
+                    "endColumn": 46,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 48,
+                    "endColumn": 79,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportAny",
                 "range": {
                     "startColumn": 16,
                     "endColumn": 27,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 16,
+                    "endColumn": 54,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 16,
+                    "endColumn": 55,
                     "lineCount": 1
                 }
             },
@@ -2466,10 +3402,66 @@
                 }
             },
             {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 24,
+                    "endColumn": 68,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 24,
+                    "endColumn": 55,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportUnknownVariableType",
                 "range": {
                     "startColumn": 8,
                     "endColumn": 19,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 22,
+                    "endColumn": 64,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 22,
+                    "endColumn": 53,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 25,
+                    "endColumn": 53,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 12,
+                    "endColumn": 38,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 25,
+                    "endColumn": 45,
                     "lineCount": 1
                 }
             },
@@ -2498,6 +3490,14 @@
                 }
             },
             {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 37,
+                    "endColumn": 68,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportUnknownMemberType",
                 "range": {
                     "startColumn": 19,
@@ -2510,6 +3510,22 @@
                 "range": {
                     "startColumn": 19,
                     "endColumn": 49,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 19,
+                    "endColumn": 66,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 19,
+                    "endColumn": 45,
                     "lineCount": 1
                 }
             },
@@ -2628,22 +3644,6 @@
                 }
             },
             {
-                "code": "reportStringlyTyped",
-                "range": {
-                    "startColumn": 11,
-                    "endColumn": 24,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportStringlyTyped",
-                "range": {
-                    "startColumn": 13,
-                    "endColumn": 26,
-                    "lineCount": 1
-                }
-            },
-            {
                 "code": "reportUnusedCallResult",
                 "range": {
                     "startColumn": 12,
@@ -2676,11 +3676,43 @@
                 }
             },
             {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 18,
+                    "endColumn": 61,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 18,
+                    "endColumn": 50,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 18,
+                    "endColumn": 36,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportUnknownMemberType",
                 "range": {
                     "startColumn": 8,
                     "endColumn": 22,
                     "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 8,
+                    "endColumn": 9,
+                    "lineCount": 16
                 }
             },
             {
@@ -3014,7 +4046,39 @@
                 }
             },
             {
+                "code": "reportUntypedDeserializer",
+                "range": {
+                    "startColumn": 17,
+                    "endColumn": 67,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 25,
+                    "endColumn": 42,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 25,
+                    "endColumn": 42,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportAny",
+                "range": {
+                    "startColumn": 22,
+                    "endColumn": 54,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
                 "range": {
                     "startColumn": 22,
                     "endColumn": 54,
@@ -3059,6 +4123,14 @@
                     "startColumn": 8,
                     "endColumn": 9,
                     "lineCount": 14
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 25,
+                    "endColumn": 44,
+                    "lineCount": 1
                 }
             },
             {
@@ -3150,10 +4222,42 @@
                 }
             },
             {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 22,
+                    "endColumn": 49,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 25,
+                    "endColumn": 54,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 25,
+                    "endColumn": 56,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportAny",
                 "range": {
                     "startColumn": 12,
                     "endColumn": 43,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 12,
+                    "endColumn": 37,
                     "lineCount": 1
                 }
             },
@@ -3171,6 +4275,22 @@
                     "startColumn": 45,
                     "endColumn": 17,
                     "lineCount": 6
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 36,
+                    "endColumn": 50,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 34,
+                    "endColumn": 54,
+                    "lineCount": 1
                 }
             },
             {
@@ -3202,6 +4322,22 @@
                 "range": {
                     "startColumn": 17,
                     "endColumn": 78,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 17,
+                    "endColumn": 57,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 17,
+                    "endColumn": 43,
                     "lineCount": 1
                 }
             },
@@ -3286,10 +4422,66 @@
                 }
             },
             {
+                "code": "reportUntypedDeserializer",
+                "range": {
+                    "startColumn": 17,
+                    "endColumn": 68,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 25,
+                    "endColumn": 50,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 25,
+                    "endColumn": 50,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 12,
+                    "endColumn": 34,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportPrivateLocalImportUsage",
                 "range": {
                     "startColumn": 46,
                     "endColumn": 48,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 25,
+                    "endColumn": 46,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 25,
+                    "endColumn": 72,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 25,
+                    "endColumn": 49,
                     "lineCount": 1
                 }
             },
@@ -3302,10 +4494,42 @@
                 }
             },
             {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 25,
+                    "endColumn": 47,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 25,
+                    "endColumn": 47,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportPrivateLocalImportUsage",
                 "range": {
                     "startColumn": 59,
                     "endColumn": 67,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 25,
+                    "endColumn": 47,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 12,
+                    "endColumn": 42,
                     "lineCount": 1
                 }
             },
@@ -3517,6 +4741,14 @@
                     "startColumn": 33,
                     "endColumn": 5,
                     "lineCount": 7
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 8,
+                    "endColumn": 39,
+                    "lineCount": 1
                 }
             },
             {
@@ -3760,6 +4992,14 @@
                 }
             },
             {
+                "code": "reportUntypedDeserializer",
+                "range": {
+                    "startColumn": 15,
+                    "endColumn": 66,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportDictRecord",
                 "range": {
                     "startColumn": 14,
@@ -3792,6 +5032,14 @@
                 }
             },
             {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 19,
+                    "endColumn": 43,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportAny",
                 "range": {
                     "startColumn": 8,
@@ -3808,6 +5056,14 @@
                 }
             },
             {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 21,
+                    "endColumn": 46,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportAny",
                 "range": {
                     "startColumn": 8,
@@ -3820,6 +5076,14 @@
                 "range": {
                     "startColumn": 15,
                     "endColumn": 26,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 15,
+                    "endColumn": 34,
                     "lineCount": 1
                 }
             },
@@ -3842,14 +5106,6 @@
             {
                 "code": "reportDictRecord",
                 "range": {
-                    "startColumn": 59,
-                    "endColumn": 73,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportDictRecord",
-                "range": {
                     "startColumn": 35,
                     "endColumn": 49,
                     "lineCount": 1
@@ -3864,15 +5120,15 @@
                 }
             },
             {
-                "code": "reportDictRecord",
+                "code": "reportAny",
                 "range": {
-                    "startColumn": 5,
-                    "endColumn": 19,
+                    "startColumn": 23,
+                    "endColumn": 52,
                     "lineCount": 1
                 }
             },
             {
-                "code": "reportAny",
+                "code": "reportUntypedDictAccess",
                 "range": {
                     "startColumn": 23,
                     "endColumn": 52,
@@ -3896,10 +5152,26 @@
                 }
             },
             {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 7,
+                    "endColumn": 35,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportAny",
                 "range": {
                     "startColumn": 4,
                     "endColumn": 8,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 11,
+                    "endColumn": 33,
                     "lineCount": 1
                 }
             },
@@ -4024,26 +5296,10 @@
                 }
             },
             {
-                "code": "reportStringlyTyped",
-                "range": {
-                    "startColumn": 7,
-                    "endColumn": 14,
-                    "lineCount": 1
-                }
-            },
-            {
                 "code": "reportTupleRecord",
                 "range": {
                     "startColumn": 8,
                     "endColumn": 48,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportDictRecord",
-                "range": {
-                    "startColumn": 5,
-                    "endColumn": 30,
                     "lineCount": 1
                 }
             },
@@ -4072,10 +5328,26 @@
                 }
             },
             {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 11,
+                    "endColumn": 26,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportAny",
                 "range": {
                     "startColumn": 4,
                     "endColumn": 14,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 17,
+                    "endColumn": 38,
                     "lineCount": 1
                 }
             },
@@ -4088,10 +5360,26 @@
                 }
             },
             {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 22,
+                    "endColumn": 52,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportAny",
                 "range": {
                     "startColumn": 4,
                     "endColumn": 23,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 26,
+                    "endColumn": 64,
                     "lineCount": 1
                 }
             },
@@ -4108,6 +5396,14 @@
                 "range": {
                     "startColumn": 20,
                     "endColumn": 24,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 37,
+                    "endColumn": 58,
                     "lineCount": 1
                 }
             },
@@ -4192,6 +5488,22 @@
                 }
             },
             {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 8,
+                    "endColumn": 20,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 8,
+                    "endColumn": 33,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportUnusedCallResult",
                 "range": {
                     "startColumn": 4,
@@ -4220,6 +5532,30 @@
                 "range": {
                     "startColumn": 29,
                     "endColumn": 32,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 51,
+                    "endColumn": 66,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 12,
+                    "endColumn": 27,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 53,
+                    "endColumn": 68,
                     "lineCount": 1
                 }
             },
@@ -4692,26 +6028,10 @@
                 }
             },
             {
-                "code": "reportDictRecord",
-                "range": {
-                    "startColumn": 98,
-                    "endColumn": 114,
-                    "lineCount": 1
-                }
-            },
-            {
                 "code": "reportAny",
                 "range": {
                     "startColumn": 4,
                     "endColumn": 6,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportDictRecord",
-                "range": {
-                    "startColumn": 11,
-                    "endColumn": 81,
                     "lineCount": 1
                 }
             },
@@ -5216,6 +6536,24 @@
                 }
             }
         ],
+        "./build/py_old/version.py": [
+            {
+                "code": "reportUntypedDeserializer",
+                "range": {
+                    "startColumn": 21,
+                    "endColumn": 52,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDeserializer",
+                "range": {
+                    "startColumn": 21,
+                    "endColumn": 62,
+                    "lineCount": 1
+                }
+            }
+        ],
         "./mypy_primer/mypy_primer/git_utils.py": [
             {
                 "code": "reportDeprecated",
@@ -5270,6 +6608,14 @@
                 "range": {
                     "startColumn": 12,
                     "endColumn": 83,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 15,
+                    "endColumn": 42,
                     "lineCount": 1
                 }
             },
@@ -5820,22 +7166,6 @@
                 }
             },
             {
-                "code": "reportStringlyTyped",
-                "range": {
-                    "startColumn": 7,
-                    "endColumn": 23,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportStringlyTyped",
-                "range": {
-                    "startColumn": 41,
-                    "endColumn": 57,
-                    "lineCount": 1
-                }
-            },
-            {
                 "code": "reportUnusedCallResult",
                 "range": {
                     "startColumn": 4,
@@ -5886,11 +7216,35 @@
                 }
             },
             {
+                "code": "reportStringlyTyped",
+                "range": {
+                    "startColumn": 7,
+                    "endColumn": 24,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportDictRecord",
                 "range": {
                     "startColumn": 17,
                     "endColumn": 9,
                     "lineCount": 5
+                }
+            },
+            {
+                "code": "reportStringlyTyped",
+                "range": {
+                    "startColumn": 9,
+                    "endColumn": 26,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportStringlyTyped",
+                "range": {
+                    "startColumn": 9,
+                    "endColumn": 26,
+                    "lineCount": 1
                 }
             },
             {
@@ -5902,11 +7256,27 @@
                 }
             },
             {
+                "code": "reportStringlyTyped",
+                "range": {
+                    "startColumn": 9,
+                    "endColumn": 26,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportDictRecord",
                 "range": {
                     "startColumn": 17,
                     "endColumn": 9,
                     "lineCount": 5
+                }
+            },
+            {
+                "code": "reportStringlyTyped",
+                "range": {
+                    "startColumn": 9,
+                    "endColumn": 26,
+                    "lineCount": 1
                 }
             },
             {
@@ -6030,6 +7400,30 @@
                 }
             },
             {
+                "code": "reportStringlyTyped",
+                "range": {
+                    "startColumn": 7,
+                    "endColumn": 24,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportStringlyTyped",
+                "range": {
+                    "startColumn": 7,
+                    "endColumn": 24,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportDictRecord",
+                "range": {
+                    "startColumn": 18,
+                    "endColumn": 61,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportTupleRecord",
                 "range": {
                     "startColumn": 41,
@@ -6086,6 +7480,22 @@
                 }
             },
             {
+                "code": "reportStringlyTyped",
+                "range": {
+                    "startColumn": 7,
+                    "endColumn": 24,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportStringlyTyped",
+                "range": {
+                    "startColumn": 9,
+                    "endColumn": 26,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportUnusedCallResult",
                 "range": {
                     "startColumn": 4,
@@ -6134,6 +7544,14 @@
                 }
             },
             {
+                "code": "reportStringlyTyped",
+                "range": {
+                    "startColumn": 11,
+                    "endColumn": 28,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportUnusedCallResult",
                 "range": {
                     "startColumn": 12,
@@ -6146,6 +7564,14 @@
                 "range": {
                     "startColumn": 12,
                     "endColumn": 83,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportStringlyTyped",
+                "range": {
+                    "startColumn": 11,
+                    "endColumn": 28,
                     "lineCount": 1
                 }
             },
@@ -6230,6 +7656,14 @@
                 }
             },
             {
+                "code": "reportStringlyTyped",
+                "range": {
+                    "startColumn": 15,
+                    "endColumn": 26,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportUnknownMemberType",
                 "range": {
                     "startColumn": 22,
@@ -6246,6 +7680,14 @@
                 }
             },
             {
+                "code": "reportStringlyTyped",
+                "range": {
+                    "startColumn": 17,
+                    "endColumn": 28,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportUnknownMemberType",
                 "range": {
                     "startColumn": 22,
@@ -6258,6 +7700,14 @@
                 "range": {
                     "startColumn": 22,
                     "endColumn": 47,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportStringlyTyped",
+                "range": {
+                    "startColumn": 17,
+                    "endColumn": 28,
                     "lineCount": 1
                 }
             },
@@ -6316,14 +7766,6 @@
                 "range": {
                     "startColumn": 19,
                     "endColumn": 27,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportDictRecord",
-                "range": {
-                    "startColumn": 10,
-                    "endColumn": 24,
                     "lineCount": 1
                 }
             },
@@ -6488,6 +7930,46 @@
                 }
             },
             {
+                "code": "reportStringlyTyped",
+                "range": {
+                    "startColumn": 11,
+                    "endColumn": 33,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportStringlyTyped",
+                "range": {
+                    "startColumn": 13,
+                    "endColumn": 35,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportStringlyTyped",
+                "range": {
+                    "startColumn": 13,
+                    "endColumn": 35,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportStringlyTyped",
+                "range": {
+                    "startColumn": 13,
+                    "endColumn": 35,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportStringlyTyped",
+                "range": {
+                    "startColumn": 13,
+                    "endColumn": 35,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportImplicitOverride",
                 "range": {
                     "startColumn": 8,
@@ -6498,14 +7980,6 @@
         ],
         "./mypy_primer/mypy_primer/projects.py": [
             {
-                "code": "reportStringlyTyped",
-                "range": {
-                    "startColumn": 15,
-                    "endColumn": 19,
-                    "lineCount": 1
-                }
-            },
-            {
                 "code": "reportUnknownMemberType",
                 "range": {
                     "startColumn": 16,
@@ -6518,14 +7992,6 @@
                 "range": {
                     "startColumn": 16,
                     "endColumn": 29,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportStringlyTyped",
-                "range": {
-                    "startColumn": 15,
-                    "endColumn": 19,
                     "lineCount": 1
                 }
             },
@@ -6894,6 +8360,14 @@
                 }
             },
             {
+                "code": "reportStrEnum",
+                "range": {
+                    "startColumn": 6,
+                    "endColumn": 11,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportImplicitOverride",
                 "range": {
                     "startColumn": 8,
@@ -6946,6 +8420,46 @@
                 "range": {
                     "startColumn": 5,
                     "endColumn": 51,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 8,
+                    "endColumn": 24,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 8,
+                    "endColumn": 55,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 4,
+                    "endColumn": 20,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 15,
+                    "endColumn": 30,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 43,
+                    "endColumn": 56,
                     "lineCount": 1
                 }
             },
@@ -7390,6 +8904,30 @@
                 }
             },
             {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 20,
+                    "endColumn": 56,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 11,
+                    "endColumn": 42,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 16,
+                    "endColumn": 45,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportUnusedCallResult",
                 "range": {
                     "startColumn": 12,
@@ -7415,6 +8953,22 @@
             }
         ],
         "./pdm_build.py": [
+            {
+                "code": "reportUntypedDeserializer",
+                "range": {
+                    "startColumn": 45,
+                    "endColumn": 96,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportUntypedDictAccess",
+                "range": {
+                    "startColumn": 11,
+                    "endColumn": 69,
+                    "lineCount": 1
+                }
+            },
             {
                 "code": "reportUnusedCallResult",
                 "range": {

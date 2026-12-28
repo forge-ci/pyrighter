@@ -19,7 +19,9 @@ export class WriteBaselineCommand implements ServerCommand {
         }
         let workspace = workspaces.find((workspace) =>
             workspace.rootUri
-                ? workspace.service.fs.existsSync(baselineFilePath(workspace.service.getConfigOptions()))
+                ? workspace.service.fs.existsSync(
+                      baselineFilePath(workspace.service.getConfigOptions(), workspace.service.fs)
+                  )
                 : false
         );
         if (!workspace) {
