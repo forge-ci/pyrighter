@@ -456,6 +456,7 @@ export interface DiagnosticRuleSet {
     reportOsSystemCall: DiagnosticLevel;
     reportSpaceJoinCliArgs: DiagnosticLevel;
     reportTestImportlibReload: DiagnosticLevel;
+    reportFileTooLong: DiagnosticLevel;
     allowedUntypedLibraries: string[];
 }
 
@@ -469,6 +470,8 @@ export interface PyrighterOptions {
     extraDeserializers: string[];
     keyboardInterruptHandlers: string[];
     requireInterruptMainOnKeyboardInterrupt: boolean;
+    fileMaxLinesWarn: number;
+    fileMaxLinesError: number;
     requireEdgeReason: boolean;
     checkTests: boolean;
 }
@@ -481,6 +484,8 @@ export const defaultPyrighterOptions = (): PyrighterOptions => ({
     extraDeserializers: [],
     keyboardInterruptHandlers: [],
     requireInterruptMainOnKeyboardInterrupt: false,
+    fileMaxLinesWarn: 1500,
+    fileMaxLinesError: 2000,
     requireEdgeReason: false,
     checkTests: false,
 });
@@ -504,6 +509,7 @@ export const pyrighterAntiHazardRules: readonly DiagnosticRule[] = [
     DiagnosticRule.reportOsSystemCall,
     DiagnosticRule.reportSpaceJoinCliArgs,
     DiagnosticRule.reportTestImportlibReload,
+    DiagnosticRule.reportFileTooLong,
 ];
 
 export function cloneDiagnosticRuleSet(diagSettings: DiagnosticRuleSet): DiagnosticRuleSet {
@@ -658,6 +664,7 @@ export function getDiagLevelDiagnosticRules() {
         DiagnosticRule.reportOsSystemCall,
         DiagnosticRule.reportSpaceJoinCliArgs,
         DiagnosticRule.reportTestImportlibReload,
+        DiagnosticRule.reportFileTooLong,
     ];
 }
 
@@ -818,6 +825,7 @@ export function getOffDiagnosticRuleSet(): DiagnosticRuleSet {
         reportOsSystemCall: 'none',
         reportSpaceJoinCliArgs: 'none',
         reportTestImportlibReload: 'none',
+        reportFileTooLong: 'none',
         allowedUntypedLibraries: [],
     };
 
@@ -959,6 +967,7 @@ export function getBasicDiagnosticRuleSet(): DiagnosticRuleSet {
         reportOsSystemCall: 'none',
         reportSpaceJoinCliArgs: 'none',
         reportTestImportlibReload: 'none',
+        reportFileTooLong: 'none',
         reportEmptyAbstractUsage: 'none',
         allowedUntypedLibraries: [],
     };
@@ -1101,6 +1110,7 @@ export function getStandardDiagnosticRuleSet(): DiagnosticRuleSet {
         reportOsSystemCall: 'none',
         reportSpaceJoinCliArgs: 'none',
         reportTestImportlibReload: 'none',
+        reportFileTooLong: 'none',
         reportEmptyAbstractUsage: 'none',
         allowedUntypedLibraries: [],
     };
@@ -1242,6 +1252,7 @@ export const getRecommendedDiagnosticRuleSet = (): DiagnosticRuleSet => ({
     reportOsSystemCall: 'none',
     reportSpaceJoinCliArgs: 'none',
     reportTestImportlibReload: 'none',
+    reportFileTooLong: 'none',
     reportEmptyAbstractUsage: 'warning',
     allowedUntypedLibraries: [],
 });
@@ -1380,6 +1391,7 @@ export const getAllDiagnosticRuleSet = (): DiagnosticRuleSet => ({
     reportOsSystemCall: 'none',
     reportSpaceJoinCliArgs: 'none',
     reportTestImportlibReload: 'none',
+    reportFileTooLong: 'none',
     reportEmptyAbstractUsage: 'error',
     allowedUntypedLibraries: [],
 });
@@ -1519,6 +1531,7 @@ export function getStrictDiagnosticRuleSet(): DiagnosticRuleSet {
         reportOsSystemCall: 'none',
         reportSpaceJoinCliArgs: 'none',
         reportTestImportlibReload: 'none',
+        reportFileTooLong: 'none',
         reportEmptyAbstractUsage: 'none',
         allowedUntypedLibraries: [],
     };
@@ -1565,6 +1578,7 @@ export const getPyrighterDiagnosticRuleSet = (): DiagnosticRuleSet => ({
     reportOsSystemCall: 'error',
     reportSpaceJoinCliArgs: 'error',
     reportTestImportlibReload: 'error',
+    reportFileTooLong: 'error',
 });
 
 export const allTypeCheckingModes = ['off', 'basic', 'standard', 'strict', 'recommended', 'all', 'pyrighter'] as const;
@@ -2243,6 +2257,16 @@ export class ConfigOptions {
                     ...this.pyrighterOptions,
                     requireInterruptMainOnKeyboardInterrupt: configObj.requireInterruptMainOnKeyboardInterrupt,
                 };
+            }
+        }
+        for (const numKey of ['fileMaxLinesWarn', 'fileMaxLinesError'] as const) {
+            const rawNum = configObj[numKey];
+            if (rawNum !== undefined) {
+                if (typeof rawNum !== 'number' || !Number.isInteger(rawNum) || rawNum < 0) {
+                    console.error(`Config "${numKey}" field must be a non-negative integer.`);
+                } else {
+                    this.pyrighterOptions = { ...this.pyrighterOptions, [numKey]: rawNum };
+                }
             }
         }
         for (const listKey of [

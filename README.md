@@ -29,8 +29,8 @@ anti-hazard rules below as `error` **opt-out-only across every config source** â
 -   Set any individual rule (e.g. `reportDictRecord = "none"`) to opt out per rule.
 -   Set `typeCheckingMode = "off"` to disable all checking.
 -   **Runtime & import hazard rules** (`reportKeyboardInterruptHandling`, `reportSysPathMutation`,
-    `reportSubprocessEncoding`, `reportOsSystemCall`, `reportSpaceJoinCliArgs`, `reportTestImportlibReload`) run on
-    **both production code and test files** even when `checkTests = false`.
+    `reportSubprocessEncoding`, `reportOsSystemCall`, `reportSpaceJoinCliArgs`, `reportTestImportlibReload`,
+    `reportFileTooLong`) run on **both production code and test files** even when `checkTests = false`.
 -   **Domain-modeling rules** (`reportDictRecord`, `reportStringlyTyped*`, etc.) skip test files by default unless
     `checkTests = true`.
 
@@ -44,6 +44,7 @@ anti-hazard rules below as `error` **opt-out-only across every config source** â
 | `reportOsSystemCall`              | prod + tests        | `os.system(...)` and `os.popen(...)`                                                                                                                                                                 | Use `subprocess.run([...], ...)` or `RunningProcess`                               |
 | `reportSpaceJoinCliArgs`          | prod + tests        | `" ".join(args)` / `' '.join(cmd)` on CLI argument/flag sequences                                                                                                                                    | Use `shlex.join(args)` for display or iterate the sequence                         |
 | `reportTestImportlibReload`       | tests only          | `importlib.reload(...)` inside test files (breaks class & `Enum` identity)                                                                                                                           | Use `monkeypatch`                                                                  |
+| `reportFileTooLong`               | prod + tests        | Python files exceeding `fileMaxLinesWarn` (default `1500`, warning) or `fileMaxLinesError` (default `2000`, error) lines                                                                             | Split into smaller, focused modules                                                |
 | `reportDictRecord`                | prod (`checkTests`) | Bare/untyped/heterogeneous/nested dicts, wire-bag types outside edges, dict literals with mixed values, `dict(k=v, ...)`                                                                             | Frozen `@dataclass` or concrete `TypedDict`                                        |
 | `reportTupleRecord`               | prod (`checkTests`) | Fixed-length positional tuples (`tuple[int, str, float]`, `list[tuple[str, str]]`) and unpacking record tuples                                                                                       | Frozen `@dataclass` (`tuple[X, ...]` sequences are fine)                           |
 | `reportStringlyTyped`             | prod (`checkTests`) | First-party `str` compared against closed-set tag literals (`==`, `!=`, `in`, `match`/`case`)                                                                                                        | Plain `enum.Enum` parsed at the edge                                               |

@@ -390,6 +390,8 @@ export namespace Localizer {
         export const reportSpaceJoinCliArgs = () =>
             new ParameterizedString<{ name: string }>(getRawString('Diagnostic.reportSpaceJoinCliArgs'));
         export const reportTestImportlibReload = () => getRawString('Diagnostic.reportTestImportlibReload');
+        export const reportFileTooLong = () =>
+            new ParameterizedString<{ lines: number; limit: number }>(getRawString('Diagnostic.reportFileTooLong'));
         export const codeTooComplexToAnalyze = () => getRawString('Diagnostic.codeTooComplexToAnalyze');
         export const collectionAliasInstantiation = () =>
             new ParameterizedString<{ type: string; alias: string }>(

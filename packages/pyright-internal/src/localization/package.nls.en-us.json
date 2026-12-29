@@ -1870,7 +1870,8 @@
         "reportSubprocessEncoding": "Text-mode `{name}()` call without explicit `encoding=` falls back to the locale codec (cp1252 on Windows). Pass `encoding=\"utf-8\"` (usually with `errors=\"replace\"`)",
         "reportOsSystemCall": "`{name}()` spawns a shell with no way to bound, drain, or safely quote arguments. Use `subprocess.run(...)` with an argv list (or `RunningProcess`) instead",
         "reportSpaceJoinCliArgs": "Joining CLI argument sequence `{name}` with `\" \".join(...)` corrupts arguments containing spaces. Use `shlex.join({name})` for display or iterate the sequence directly",
-        "reportTestImportlibReload": "`importlib.reload()` inside a test rebuilds classes and enums, breaking identity checks (`Enum.A == Enum.A`). Use `monkeypatch` instead"
+        "reportTestImportlibReload": "`importlib.reload()` inside a test rebuilds classes and enums, breaking identity checks (`Enum.A == Enum.A`). Use `monkeypatch` instead",
+        "reportFileTooLong": "File has {lines} lines, exceeding the {limit}-line limit. Split it into smaller, focused modules"
     },
     "DiagnosticAddendum": {
         "annotatedNotAllowed": {

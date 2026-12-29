@@ -145,4 +145,5 @@ export enum DiagnosticRule {
     reportOsSystemCall = 'reportOsSystemCall',
     reportSpaceJoinCliArgs = 'reportSpaceJoinCliArgs',
     reportTestImportlibReload = 'reportTestImportlibReload',
+    reportFileTooLong = 'reportFileTooLong',
 }

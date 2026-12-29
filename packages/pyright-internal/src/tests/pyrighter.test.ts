@@ -15,6 +15,7 @@ import { baselineFilePath, BaselineHandler } from '../baseline';
 import { CommandLineOptions } from '../common/commandLineOptions';
 import { BasedConfigOptions, ConfigOptions, DiagnosticRuleSet, matchFileSpecs } from '../common/configOptions';
 import { NullConsole } from '../common/console';
+import { DiagnosticCategory } from '../common/diagnostic';
 import { DiagnosticRule } from '../common/diagnosticRules';
 import { normalizeSlashes } from '../common/pathUtils';
 import { RealTempFile } from '../common/realFileSystem';
@@ -49,6 +50,7 @@ const pyrighterRules: DiagnosticRule[] = [
     DiagnosticRule.reportOsSystemCall,
     DiagnosticRule.reportSpaceJoinCliArgs,
     DiagnosticRule.reportTestImportlibReload,
+    DiagnosticRule.reportFileTooLong,
 ];
 
 function expectedFromMarkers(sample: string) {
@@ -797,5 +799,127 @@ test('malformed {} baseline.json does not crash BaselineHandler', () => {
         expect(handler2.getContents()).toBeUndefined();
     } finally {
         tempFile.dispose();
+    }
+});
+
+test('reportFileTooLong: 1500 ok, 1501..2000 warning, 2001+ error, custom thresholds, downgrade, suppressions, and test files', () => {
+    const makeLines = (n: number, firstLine = 'x = 1') =>
+        [firstLine, ...Array.from({ length: n - 1 }, () => 'pass')].join('\n') + '\n';
+
+    // Default thresholds (warn=1500, error=2000) across prod + test files + inline suppressions
+    const { root, service, tempFile } = createVfsService({
+        '/proj/pyproject.toml': '[tool.pyrighter]\ntypeCheckingMode = "basic"\n',
+        '/proj/src/at_1500.py': makeLines(1500),
+        '/proj/src/at_1501.py': makeLines(1501),
+        '/proj/src/at_2000.py': makeLines(2000),
+        '/proj/src/at_2001.py': makeLines(2001),
+        '/proj/src/suppressed_directive.py': makeLines(2005, '# pyright: reportFileTooLong=none'),
+        '/proj/src/suppressed_ignore.py': makeLines(2005, 'x = 1  # pyright: ignore[reportFileTooLong]'),
+        '/proj/tests/test_big.py': makeLines(2001),
+    });
+    try {
+        service.setOptions(new CommandLineOptions(root, false));
+        const program = service.test_program;
+        program.setTrackedFiles(service.test_getFileNamesFromFileSpecs());
+        while (program.analyze()) {
+            // drain analysis
+        }
+        const diags = program.getDiagnostics(service.getConfigOptions());
+        const fileTooLongFor = (suffix: string) =>
+            diags
+                .find((d) => d.fileUri.getPath().replace(/\\/g, '/').endsWith(suffix))
+                ?.diagnostics.filter((d) => d.getRule() === DiagnosticRule.reportFileTooLong)
+                .map((d) => d.category) ?? [];
+
+        expect(fileTooLongFor('/src/at_1500.py')).toEqual([]);
+        expect(fileTooLongFor('/src/at_1501.py')).toEqual([DiagnosticCategory.Warning]);
+        expect(fileTooLongFor('/src/at_2000.py')).toEqual([DiagnosticCategory.Warning]);
+        expect(fileTooLongFor('/src/at_2001.py')).toEqual([DiagnosticCategory.Error]);
+        expect(fileTooLongFor('/src/suppressed_directive.py')).toEqual([]);
+        expect(fileTooLongFor('/src/suppressed_ignore.py')).toEqual([]);
+        expect(fileTooLongFor('/tests/test_big.py')).toEqual([DiagnosticCategory.Error]);
+    } finally {
+        service.dispose();
+        tempFile.dispose();
+    }
+
+    // Custom fileMaxLinesWarn / fileMaxLinesError
+    const custom = createVfsService({
+        '/proj/pyproject.toml':
+            '[tool.pyrighter]\ntypeCheckingMode = "basic"\nfileMaxLinesWarn = 10\nfileMaxLinesError = 20\n',
+        '/proj/src/ok_10.py': makeLines(10),
+        '/proj/src/warn_11.py': makeLines(11),
+        '/proj/src/warn_20.py': makeLines(20),
+        '/proj/src/err_21.py': makeLines(21),
+    });
+    try {
+        custom.service.setOptions(new CommandLineOptions(custom.root, false));
+        const program = custom.service.test_program;
+        program.setTrackedFiles(custom.service.test_getFileNamesFromFileSpecs());
+        while (program.analyze()) {
+            // drain analysis
+        }
+        const diags = program.getDiagnostics(custom.service.getConfigOptions());
+        const fileTooLongFor = (suffix: string) =>
+            diags
+                .find((d) => d.fileUri.getPath().replace(/\\/g, '/').endsWith(suffix))
+                ?.diagnostics.filter((d) => d.getRule() === DiagnosticRule.reportFileTooLong)
+                .map((d) => d.category) ?? [];
+
+        expect(fileTooLongFor('/src/ok_10.py')).toEqual([]);
+        expect(fileTooLongFor('/src/warn_11.py')).toEqual([DiagnosticCategory.Warning]);
+        expect(fileTooLongFor('/src/warn_20.py')).toEqual([DiagnosticCategory.Warning]);
+        expect(fileTooLongFor('/src/err_21.py')).toEqual([DiagnosticCategory.Error]);
+    } finally {
+        custom.service.dispose();
+        custom.tempFile.dispose();
+    }
+
+    // Downgrade reportFileTooLong = "warning" downgrades 2001-line error to warning
+    const downgraded = createVfsService({
+        '/proj/pyproject.toml': '[tool.pyrighter]\ntypeCheckingMode = "basic"\nreportFileTooLong = "warning"\n',
+        '/proj/src/at_2001.py': makeLines(2001),
+    });
+    try {
+        downgraded.service.setOptions(new CommandLineOptions(downgraded.root, false));
+        const program = downgraded.service.test_program;
+        program.setTrackedFiles(downgraded.service.test_getFileNamesFromFileSpecs());
+        while (program.analyze()) {
+            // drain analysis
+        }
+        const diags = program.getDiagnostics(downgraded.service.getConfigOptions());
+        const cats =
+            diags
+                .find((d) => d.fileUri.getPath().replace(/\\/g, '/').endsWith('/src/at_2001.py'))
+                ?.diagnostics.filter((d) => d.getRule() === DiagnosticRule.reportFileTooLong)
+                .map((d) => d.category) ?? [];
+        expect(cats).toEqual([DiagnosticCategory.Warning]);
+    } finally {
+        downgraded.service.dispose();
+        downgraded.tempFile.dispose();
+    }
+
+    // Opt-out via reportFileTooLong = "none"
+    const disabled = createVfsService({
+        '/proj/pyproject.toml': '[tool.pyrighter]\ntypeCheckingMode = "basic"\nreportFileTooLong = "none"\n',
+        '/proj/src/at_2001.py': makeLines(2001),
+    });
+    try {
+        disabled.service.setOptions(new CommandLineOptions(disabled.root, false));
+        const program = disabled.service.test_program;
+        program.setTrackedFiles(disabled.service.test_getFileNamesFromFileSpecs());
+        while (program.analyze()) {
+            // drain analysis
+        }
+        const diags = program.getDiagnostics(disabled.service.getConfigOptions());
+        const cats =
+            diags
+                .find((d) => d.fileUri.getPath().replace(/\\/g, '/').endsWith('/src/at_2001.py'))
+                ?.diagnostics.filter((d) => d.getRule() === DiagnosticRule.reportFileTooLong)
+                .map((d) => d.category) ?? [];
+        expect(cats).toEqual([]);
+    } finally {
+        disabled.service.dispose();
+        disabled.tempFile.dispose();
     }
 });

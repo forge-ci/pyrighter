@@ -31,9 +31,10 @@
  *   reportOsSystemCall           os.system / os.popen
  *   reportSpaceJoinCliArgs       " ".join(...) on CLI argument/flag sequences
  *   reportTestImportlibReload    importlib.reload(...) inside test files
+ *   reportFileTooLong            file line count limit (default 1500 warn / 2000 error)
  */
 
-import { defaultPyrighterOptions, PyrighterOptions } from '../common/configOptions';
+import { defaultPyrighterOptions, DiagnosticLevel, PyrighterOptions } from '../common/configOptions';
 import { DiagnosticRule } from '../common/diagnosticRules';
 import { convertOffsetToPosition, convertOffsetsToRange } from '../common/positionUtils';
 import { Range, TextRange } from '../common/textRange';
@@ -281,7 +282,8 @@ export class PyrighterChecker extends ParseTreeWalker {
             rules.reportSubprocessEncoding !== 'none' ||
             rules.reportOsSystemCall !== 'none' ||
             rules.reportSpaceJoinCliArgs !== 'none' ||
-            rules.reportTestImportlibReload !== 'none';
+            rules.reportTestImportlibReload !== 'none' ||
+            rules.reportFileTooLong !== 'none';
         const hasDomainRule =
             rules.reportDictRecord !== 'none' ||
             rules.reportTupleRecord !== 'none' ||
@@ -308,6 +310,9 @@ export class PyrighterChecker extends ParseTreeWalker {
         }
 
         const checker = new PyrighterChecker(evaluator, fileInfo, isTestFile, checkDomainRules);
+        if (rules.reportFileTooLong !== 'none') {
+            checker._checkFileLength();
+        }
         if (checkDomainRules) {
             checker._preScanEdgeEnums(moduleNode);
         }
@@ -1585,6 +1590,40 @@ export class PyrighterChecker extends ParseTreeWalker {
                 node
             );
         }
+    }
+
+    private _checkFileLength() {
+        const ruleLevel = this._rules.reportFileTooLong;
+        if (ruleLevel === 'none') {
+            return;
+        }
+        const sourceText = this._fileInfo.sourceText ?? '';
+        if (sourceText.length === 0) {
+            return;
+        }
+        const lineCount = sourceText.endsWith('\n') ? this._lines.length - 1 : this._lines.length;
+        const warnLimit = this._options.fileMaxLinesWarn;
+        const errorLimit = this._options.fileMaxLinesError;
+
+        let effectiveLevel: DiagnosticLevel | undefined;
+        let limit = 0;
+        if (errorLimit > 0 && lineCount > errorLimit) {
+            effectiveLevel = ruleLevel;
+            limit = errorLimit;
+        } else if (warnLimit > 0 && lineCount > warnLimit) {
+            effectiveLevel = ruleLevel === 'information' || ruleLevel === 'hint' ? ruleLevel : 'warning';
+            limit = warnLimit;
+        } else {
+            return;
+        }
+
+        const firstLineLen = Math.min(sourceText.length, Math.max(1, (this._lines[0] ?? '').length));
+        const diag = this._fileInfo.diagnosticSink.addDiagnosticWithTextRange(
+            effectiveLevel,
+            LocMessage.reportFileTooLong().format({ lines: lineCount, limit }),
+            { start: 0, length: firstLineLen }
+        );
+        diag?.setRule(DiagnosticRule.reportFileTooLong);
     }
 
     // ---------------------------------------------------------------- Slice B & C: Dict bags, access, deserializers

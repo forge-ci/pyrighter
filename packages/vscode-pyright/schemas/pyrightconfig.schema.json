@@ -685,6 +685,11 @@
       "title": "Controls reporting of `importlib.reload()` calls inside test files (pyrighter)",
       "default": "none"
     },
+    "reportFileTooLong": {
+      "$ref": "#/definitions/diagnostic",
+      "title": "Controls reporting of Python files exceeding `fileMaxLinesWarn` (default 1500, warning) or `fileMaxLinesError` (default 2000, error) lines (pyrighter)",
+      "default": "none"
+    },
     "reportEmptyAbstractUsage": {
       "$ref": "#/definitions/diagnostic",
       "title": "Controls reporting of attempted instantiation of an empty abstract class",
@@ -1155,6 +1160,9 @@
     "reportTestImportlibReload": {
       "$ref": "#/definitions/reportTestImportlibReload"
     },
+    "reportFileTooLong": {
+      "$ref": "#/definitions/reportFileTooLong"
+    },
     "pyrighterRules": {
       "$ref": "#/definitions/diagnostic",
       "title": "Composable default diagnostic level for pyrighter anti-hazard rules (pyrighter)"
@@ -1218,6 +1226,18 @@
       "type": "boolean",
       "title": "Require `_thread.interrupt_main()` or a recognized handler (not bare `raise` alone) in `except KeyboardInterrupt:` (pyrighter)",
       "default": false
+    },
+    "fileMaxLinesWarn": {
+      "type": "integer",
+      "minimum": 0,
+      "title": "Line-count warning threshold for `reportFileTooLong` (0 disables warnings; pyrighter)",
+      "default": 1500
+    },
+    "fileMaxLinesError": {
+      "type": "integer",
+      "minimum": 0,
+      "title": "Line-count error threshold for `reportFileTooLong` (0 disables errors; pyrighter)",
+      "default": 2000
     },
     "reportEmptyAbstractUsage": {
       "$ref": "#/definitions/reportEmptyAbstractUsage"
@@ -1664,6 +1684,9 @@
           },
           "reportTestImportlibReload": {
             "$ref": "#/definitions/reportTestImportlibReload"
+          },
+          "reportFileTooLong": {
+            "$ref": "#/definitions/reportFileTooLong"
           },
           "extraPaths": {
             "$ref": "#/definitions/extraPaths"
