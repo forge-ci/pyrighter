@@ -35,17 +35,11 @@ jobs:
 
       - run: pnpm run check
 
-      - name: python typecheck
-        run: pnpm run typecheck-python
+      - name: Set up Soldr
+        uses: forge-ci/setup-soldr@v0
 
-      - name: ruff check
-        run: uv run ruff check --output-format github
-
-      - name: ruff format
-        run: uv run ruff format --check --diff
-
-      - name: pylint
-        run: pnpm run pylint
+      - name: Python lint and type checks
+        run: soldr lint python --check
 
       - name: validate docs
         run: uv run zensical build --strict

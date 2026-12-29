@@ -316,3 +316,6 @@ addopts = ['--strict-markers']
 markers = [
     'needs_all_docstubs', # indicates that the test needs to run after the docstubs are built, rather than during validation
 ]
+
+[tool.soldr.lint.ruff]
+version = "0.17.8"

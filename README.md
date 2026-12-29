@@ -15,7 +15,7 @@ pyrighter is **not affiliated with Microsoft pyright or basedpyright**.
 ```sh
 uvx pyrighter --version
 # pyrighter 0.4.0 (basedpyright 1.40.3) - more right than pyright
-uvx pyrighter src/
+soldr lint python --check --only pyrighter
 ```
 
 ## Opt-out-only by default
@@ -92,11 +92,8 @@ parallel type-checking by default**:
 
 pyrighter reads `[tool.pyrighter]` in `pyproject.toml` (or `pyrightconfig.json`). If there's no
 `[tool.pyrighter]` section, it falls back to `[tool.basedpyright]`, then to `[tool.pyright]`. Every basedpyright
-setting works. To adopt pyrighter in an existing repository, write a baseline once so only new violations fail:
-
-```sh
-uvx pyrighter --writebaseline
-```
+setting works. To adopt pyrighter in an existing repository, use its `--writebaseline` flag once. Soldr detects
+`.pyrighter/baseline.json` and locks it during subsequent checks.
 
 ## Credit and license
 
