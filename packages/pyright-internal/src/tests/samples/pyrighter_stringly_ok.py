@@ -60,7 +60,7 @@ def good_enum_usage(m: Mode) -> int:
 
 
 def good_single_literal_and_non_tags(
-    name: str, arg: str, hostname: str, line: str, row: dict[str, int]
+    name: str, arg: str, hostname: str, line: str, row: dict[str, int], label: str
 ) -> bool:
     a = name == "staging"
     b = arg == "-p" or arg == "--jobs"
@@ -69,7 +69,8 @@ def good_single_literal_and_non_tags(
     e = "name" in row
     f = name == "" or name == "Has Space" or name == "text/html" or name == "GET" or name == "0"
     g = name.startswith("attest-")
-    return a or b or c or d or e or f or g
+    h = os.environ.get("MODE") == "prod" or str(label).strip() == "alice"
+    return a or b or c or d or e or f or g or h
 
 
 def good_stdlib_attributes(

@@ -2,7 +2,7 @@
 # Slice A true-positive sample: STR001-STR005 / TYP004-TYP005
 from dataclasses import dataclass
 from enum import Enum, StrEnum
-from typing import Literal, NamedTuple
+from typing import Literal, NamedTuple, TypedDict
 
 from pyrighter_stringly_models import ImportedJob, ImportedMode, ImportedStrMode
 
@@ -49,6 +49,8 @@ class Record:
     mode: str  # E: reportStringlyTypedField
     trust_state: StatusAlias = None  # E: reportStringlyTypedField
     label: str = "a"  # "alpha" | "beta"  # E: reportStringlyTypedField
+    cancellation_actor: str = ""  # E: reportStringlyTypedField
+    cancel_disposition: str = ""  # E: reportStringlyTypedField
 
 
 class RowTuple(NamedTuple):
@@ -66,6 +68,21 @@ def multi_branch(flavor: str) -> int:
 
 def single_closed_set_name(status: str) -> bool:
     return status == "failed"  # E: reportStringlyTyped
+
+
+def wrapped_normalization(status: str) -> bool:
+    return status.strip().lower() == "paid"  # E: reportStringlyTyped
+
+
+class BookingWire(TypedDict):
+    status: str
+    payment_split_mode: str
+
+
+def dict_key_and_str_wrapper(row: BookingWire) -> bool:
+    a = row["status"] == "cancelled"  # E: reportStringlyTyped
+    b = str(row.get("payment_split_mode") or "solo") == "upfront_fee_direct_pay"  # E: reportStringlyTyped
+    return a or b
 
 
 def membership(x: str) -> bool:

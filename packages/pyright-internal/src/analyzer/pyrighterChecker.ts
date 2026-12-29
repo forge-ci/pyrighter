@@ -153,9 +153,9 @@ const EDGE_MARKER_RE = /#\s*(?:pyrighter|stringly|typing):\s*edge(?:\b|$)(?:\s*(
 const EDGE_HELPER_MODULE_RE = /#\s*pyrighter:\s*edge-helper(?:\b|$)/;
 const QUOTED_ALTERNATIVES_RE = /#.*?(["'][^"']+["'].*?){2,}/;
 const CLOSED_SET_FIELD_RE =
-    /(^|_)(mode|kind|state|status|phase|tier|policy|outcome|result|verdict|trust|severity|class_name|runtime|action|role)$/;
+    /(^|_)(mode|kind|state|status|phase|tier|policy|outcome|result|verdict|trust|severity|class_name|runtime|action|role|actor|source|disposition|attendance|scope|basis)$/;
 const CLOSED_SET_NAME_RE =
-    /(^|_)(mode|kind|state|status|phase|tier|policy|outcome|result|verdict|trust|severity|class_name|runtime|action|role|event|backend|layer|lane|provider|origin)$/;
+    /(^|_)(mode|kind|state|status|phase|tier|policy|outcome|result|verdict|trust|severity|class_name|runtime|action|role|actor|source|disposition|attendance|scope|basis|event|backend|layer|lane|provider|origin)$/;
 
 const WORKFLOW_CI_PATH_RE = /(^|\/)(\.github\/scripts|\.github\/actions|ci|ci_lint)\//;
 const WORKFLOW_PLAN_FILE_RE = /(_plan|_workflow_spec|workflow_dsl|workflow_plan_dsl)\.py$/;
@@ -1873,7 +1873,8 @@ export class PyrighterChecker extends ParseTreeWalker {
             valueTypes.add(valType ? this._evaluator.printType(this._evaluator.stripLiteralValue(valType)) : '?');
         }
 
-        if (strKeyCount < 2) {
+        const isUnsafeSingleSpreadPatch = hasSpread && !spreadAllSafe && strKeyCount >= 1;
+        if (strKeyCount < 2 && !isUnsafeSingleSpreadPatch) {
             return;
         }
 
@@ -1909,13 +1910,20 @@ export class PyrighterChecker extends ParseTreeWalker {
                 return false;
             }
             const stripped = this._evaluator.stripLiteralValue(valType);
-            if (isClassInstance(stripped)) {
-                if (ClassType.isBuiltIn(stripped, ['str', 'int', 'float', 'bool']) || ClassType.isEnumClass(stripped)) {
-                    continue;
-                }
-            }
             if (isFunction(stripped) || isOverloaded(stripped)) {
                 continue;
+            }
+            if (isClassInstance(stripped) && ClassType.isEnumClass(stripped)) {
+                if (val.nodeType === ParseNodeType.MemberAccess) {
+                    continue;
+                }
+                return false;
+            }
+            if (isClassInstance(stripped) && ClassType.isBuiltIn(stripped, ['str', 'int', 'float', 'bool'])) {
+                if (isStaticScalarLiteral(val)) {
+                    continue;
+                }
+                return false;
             }
             return false;
         }
@@ -2176,6 +2184,76 @@ export class PyrighterChecker extends ParseTreeWalker {
         group.sites.push({ node: subject, name: ParseTreeUtils.printExpression(subject) });
     }
 
+    private _unwrapStringSubject(expr: ExpressionNode): ExpressionNode {
+        let cur = expr;
+        for (let depth = 0; depth < 8; depth++) {
+            if (cur.nodeType === ParseNodeType.BinaryOperation && cur.d.operator === OperatorType.Or) {
+                if (getStringLiteral(cur.d.rightExpr) !== undefined) {
+                    cur = cur.d.leftExpr;
+                    continue;
+                }
+            }
+            if (cur.nodeType === ParseNodeType.Call) {
+                const callee = cur.d.leftExpr;
+                // `str(inner)`
+                if (
+                    cur.d.args.length === 1 &&
+                    !cur.d.args[0].d.name &&
+                    callee.nodeType === ParseNodeType.Name &&
+                    callee.d.value === 'str'
+                ) {
+                    cur = cur.d.args[0].d.valueExpr;
+                    continue;
+                }
+                // `inner.strip()`, `inner.lower()`, `inner.upper()`, `inner.casefold()`, `inner.lstrip()`, `inner.rstrip()`
+                if (
+                    callee.nodeType === ParseNodeType.MemberAccess &&
+                    (cur.d.args.length === 0 ||
+                        (cur.d.args.length === 1 && getStringLiteral(cur.d.args[0].d.valueExpr) !== undefined)) &&
+                    STRING_NORMALIZER_METHODS.has(callee.d.member.d.value)
+                ) {
+                    cur = callee.d.leftExpr;
+                    continue;
+                }
+            }
+            break;
+        }
+        return cur;
+    }
+
+    private _firstPartyReceiverKey(receiver: ExpressionNode): string | undefined {
+        const recvType = this._evaluator.getType(receiver);
+        if (recvType) {
+            if (isModule(recvType)) {
+                return undefined;
+            }
+            const parts = unwrapOptionalParts(recvType);
+            if (parts.some((p) => isClassInstance(p) && isCounterOrEnviron(p))) {
+                return undefined;
+            }
+        }
+        if (receiver.nodeType === ParseNodeType.Name) {
+            const decls = this._evaluator.getDeclInfoForNameNode(receiver)?.decls ?? [];
+            if (decls.length === 0 || decls.some((d) => !isFirstPartyUri(d.uri))) {
+                return undefined;
+            }
+            const primary = decls[0];
+            return `${primary.uri.key}:${primary.node.id}`;
+        }
+        if (receiver.nodeType === ParseNodeType.MemberAccess) {
+            const leftType = this._evaluator.getType(receiver.d.leftExpr);
+            if (!leftType || isModule(leftType)) {
+                return undefined;
+            }
+            const ownerClass = unwrapClassInstance(leftType);
+            if (!ownerClass || !isFirstPartyUri(ownerClass.shared.fileUri)) {
+                return undefined;
+            }
+            return `${ownerClass.shared.fullName}.${receiver.d.member.d.value}`;
+        }
+        return undefined;
+    }
+
     private _stringSubjectInfo(
         subject: ExpressionNode,
         subjectType: Type
@@ -2184,12 +2262,14 @@ export class PyrighterChecker extends ParseTreeWalker {
             return undefined;
         }
 
-        if (subject.nodeType === ParseNodeType.Name) {
-            const name = subject.d.value;
+        const inner = this._unwrapStringSubject(subject);
+
+        if (inner.nodeType === ParseNodeType.Name) {
+            const name = inner.d.value;
             if (isDunderName(name)) {
                 return undefined;
             }
-            const decls = this._evaluator.getDeclInfoForNameNode(subject)?.decls ?? [];
+            const decls = this._evaluator.getDeclInfoForNameNode(inner)?.decls ?? [];
             if (decls.length === 0 || decls.some((d) => !isFirstPartyUri(d.uri))) {
                 return undefined;
             }
@@ -2197,12 +2277,12 @@ export class PyrighterChecker extends ParseTreeWalker {
             return { key: `${primary.uri.key}:${primary.node.id}`, shortName: name };
         }
 
-        if (subject.nodeType === ParseNodeType.MemberAccess) {
-            const member = subject.d.member.d.value;
+        if (inner.nodeType === ParseNodeType.MemberAccess) {
+            const member = inner.d.member.d.value;
             if (isDunderName(member)) {
                 return undefined;
             }
-            const leftType = this._evaluator.getType(subject.d.leftExpr);
+            const leftType = this._evaluator.getType(inner.d.leftExpr);
             if (!leftType || isModule(leftType)) {
                 return undefined;
             }
@@ -2211,6 +2291,34 @@ export class PyrighterChecker extends ParseTreeWalker {
                 return undefined;
             }
             return { key: `${ownerClass.shared.fullName}.${member}`, shortName: member };
+        }
+
+        // String-keyed dict/TypedDict index: `row["status"] == "cancelled"`
+        if (inner.nodeType === ParseNodeType.Index && inner.d.items.length === 1 && !inner.d.items[0].d.name) {
+            const keyStr = getStringLiteral(inner.d.items[0].d.valueExpr);
+            if (keyStr !== undefined && /^[A-Za-z_][A-Za-z0-9_]*$/.test(keyStr)) {
+                const recvKey = this._firstPartyReceiverKey(inner.d.leftExpr);
+                if (recvKey) {
+                    return { key: `${recvKey}[${keyStr}]`, shortName: keyStr };
+                }
+            }
+        }
+
+        // String-keyed dict/TypedDict `.get("payment_split_mode", ...)`
+        if (
+            inner.nodeType === ParseNodeType.Call &&
+            inner.d.leftExpr.nodeType === ParseNodeType.MemberAccess &&
+            inner.d.leftExpr.d.member.d.value === 'get' &&
+            inner.d.args.length >= 1 &&
+            !inner.d.args[0].d.name
+        ) {
+            const keyStr = getStringLiteral(inner.d.args[0].d.valueExpr);
+            if (keyStr !== undefined && /^[A-Za-z_][A-Za-z0-9_]*$/.test(keyStr)) {
+                const recvKey = this._firstPartyReceiverKey(inner.d.leftExpr.d.leftExpr);
+                if (recvKey) {
+                    return { key: `${recvKey}[${keyStr}]`, shortName: keyStr };
+                }
+            }
         }
 
         return undefined;
@@ -2726,6 +2834,31 @@ function isClosedSetTag(value: string): boolean {
         return false;
     }
     return /^[a-z0-9_:-]+$/.test(value) && /[a-z]/.test(value);
+}
+
+const STRING_NORMALIZER_METHODS = new Set(['strip', 'lstrip', 'rstrip', 'lower', 'upper', 'casefold']);
+
+function isStaticScalarLiteral(node: ExpressionNode): boolean {
+    if (getStringLiteral(node) !== undefined) {
+        return true;
+    }
+    if (node.nodeType === ParseNodeType.Number) {
+        return true;
+    }
+    if (node.nodeType === ParseNodeType.Constant) {
+        return (
+            node.d.constType === KeywordType.True ||
+            node.d.constType === KeywordType.False ||
+            node.d.constType === KeywordType.None
+        );
+    }
+    if (
+        node.nodeType === ParseNodeType.UnaryOperation &&
+        (node.d.operator === OperatorType.Subtract || node.d.operator === OperatorType.Add)
+    ) {
+        return node.d.expr.nodeType === ParseNodeType.Number;
+    }
+    return false;
 }
 
 function getStringLiteral(node: ExpressionNode | undefined): string | undefined {
