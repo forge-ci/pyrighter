@@ -36,7 +36,13 @@ def test_default_parallel_and_single_thread_override(tmp_path: Path):
         )
 
     default_run = run(
-        ["pyrighter", "--verbose", "."], cwd=tmp_path, check=False, capture_output=True, text=True
+        ["pyrighter", "--verbose", "."],
+        cwd=tmp_path,
+        check=False,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
     )
     assert default_run.returncode == 0, default_run.stdout + default_run.stderr
     if (os.cpu_count() or 1) >= 4:
@@ -49,6 +55,8 @@ def test_default_parallel_and_single_thread_override(tmp_path: Path):
         check=False,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
     )
     assert single_run.returncode == 0, single_run.stdout + single_run.stderr
     assert "Using " not in single_run.stdout
