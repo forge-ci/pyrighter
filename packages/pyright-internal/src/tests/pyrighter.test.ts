@@ -11,7 +11,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 import { AnalyzerService } from '../analyzer/service';
-import { baselineFilePath } from '../baseline';
+import { baselineFilePath, BaselineHandler } from '../baseline';
 import { CommandLineOptions } from '../common/commandLineOptions';
 import { BasedConfigOptions, ConfigOptions, DiagnosticRuleSet, matchFileSpecs } from '../common/configOptions';
 import { NullConsole } from '../common/console';
@@ -44,6 +44,11 @@ const pyrighterRules: DiagnosticRule[] = [
     DiagnosticRule.reportUntypedDeserializer,
     DiagnosticRule.reportEdgeBagReturn,
     DiagnosticRule.reportTypeIgnoreComment,
+    DiagnosticRule.reportKeyboardInterruptHandling,
+    DiagnosticRule.reportSubprocessEncoding,
+    DiagnosticRule.reportOsSystemCall,
+    DiagnosticRule.reportSpaceJoinCliArgs,
+    DiagnosticRule.reportTestImportlibReload,
 ];
 
 function expectedFromMarkers(sample: string) {
@@ -467,4 +472,330 @@ test('shouldUseSingleThreaded guards 0 files and small default runs', () => {
     expect(shouldUseSingleThreaded(4, 8, false)).toBe(false);
     expect(shouldUseSingleThreaded(2, 4, true)).toBe(false);
     expect(shouldUseSingleThreaded(10, 1, true)).toBe(true);
+});
+
+test('#18: opt-out-only policy activates pyrighterAntiHazardRules across pyrightconfig.json, [tool.basedpyright], and [tool.pyright]', () => {
+    const cases: { name: string; files: Record<string, string>; expectedMode: string }[] = [
+        {
+            name: 'pyrightconfig.json basic',
+            files: {
+                '/proj/pyrightconfig.json': JSON.stringify({ typeCheckingMode: 'basic', include: ['src'] }),
+                '/proj/src/a.py': 'x = 1\n',
+            },
+            expectedMode: 'basic',
+        },
+        {
+            name: 'pyrightconfig.json strict',
+            files: {
+                '/proj/pyrightconfig.json': JSON.stringify({ typeCheckingMode: 'strict', include: ['src'] }),
+                '/proj/src/a.py': 'x = 1\n',
+            },
+            expectedMode: 'strict',
+        },
+        {
+            name: '[tool.basedpyright] standard',
+            files: {
+                '/proj/pyproject.toml': '[tool.basedpyright]\ntypeCheckingMode = "standard"\ninclude = ["src"]\n',
+                '/proj/src/a.py': 'x = 1\n',
+            },
+            expectedMode: 'standard',
+        },
+        {
+            name: '[tool.pyright] basic',
+            files: {
+                '/proj/pyproject.toml': '[tool.pyright]\ntypeCheckingMode = "basic"\ninclude = ["src"]\n',
+                '/proj/src/a.py': 'x = 1\n',
+            },
+            expectedMode: 'basic',
+        },
+    ];
+
+    for (const c of cases) {
+        const { root, service, tempFile } = createVfsService(c.files);
+        try {
+            service.setOptions(new CommandLineOptions(root, false));
+            const cfg = service.getConfigOptions();
+            expect([c.name, cfg.effectiveTypeCheckingMode]).toEqual([c.name, c.expectedMode]);
+            for (const rule of pyrighterRules) {
+                expect([c.name, rule, (cfg.diagnosticRuleSet as any)[rule]]).toEqual([c.name, rule, 'error']);
+            }
+        } finally {
+            service.dispose();
+            tempFile.dispose();
+        }
+    }
+
+    // Explicit opt-outs via pyrighterRules="none", per-rule="none", and typeCheckingMode="off"
+    const optOutAll = createVfsService({
+        '/proj/pyrightconfig.json': JSON.stringify({
+            typeCheckingMode: 'basic',
+            pyrighterRules: 'none',
+            include: ['src'],
+        }),
+        '/proj/src/a.py': 'x = 1\n',
+    });
+    try {
+        optOutAll.service.setOptions(new CommandLineOptions(optOutAll.root, false));
+        const cfg = optOutAll.service.getConfigOptions();
+        for (const rule of pyrighterRules) {
+            expect([rule, (cfg.diagnosticRuleSet as any)[rule]]).toEqual([rule, 'none']);
+        }
+    } finally {
+        optOutAll.service.dispose();
+        optOutAll.tempFile.dispose();
+    }
+
+    const optOutSingle = createVfsService({
+        '/proj/pyproject.toml':
+            '[tool.basedpyright]\ntypeCheckingMode = "standard"\nreportKeyboardInterruptHandling = "none"\n',
+        '/proj/src/a.py': 'x = 1\n',
+    });
+    try {
+        optOutSingle.service.setOptions(new CommandLineOptions(optOutSingle.root, false));
+        const cfg = optOutSingle.service.getConfigOptions();
+        expect(cfg.diagnosticRuleSet.reportKeyboardInterruptHandling).toBe('none');
+        expect(cfg.diagnosticRuleSet.reportSysPathMutation).toBe('error');
+        expect(cfg.diagnosticRuleSet.reportDictRecord).toBe('error');
+    } finally {
+        optOutSingle.service.dispose();
+        optOutSingle.tempFile.dispose();
+    }
+
+    const optOutModeOff = createVfsService({
+        '/proj/pyrightconfig.json': JSON.stringify({ typeCheckingMode: 'off', include: ['src'] }),
+        '/proj/src/a.py': 'x = 1\n',
+    });
+    try {
+        optOutModeOff.service.setOptions(new CommandLineOptions(optOutModeOff.root, false));
+        const cfg = optOutModeOff.service.getConfigOptions();
+        for (const rule of pyrighterRules) {
+            expect([rule, (cfg.diagnosticRuleSet as any)[rule]]).toEqual([rule, 'none']);
+        }
+    } finally {
+        optOutModeOff.service.dispose();
+        optOutModeOff.tempFile.dispose();
+    }
+});
+
+test('#18: runtime hazard rules fire in test files even when checkTests=false while domain rules stay quiet', () => {
+    const { root, service, tempFile } = createVfsService({
+        '/proj/pyproject.toml': '[tool.pyrighter]\ntypeCheckingMode = "basic"\n',
+        '/proj/json.py': 'def loads(s: str) -> dict[str, str]:\n    return {}\n',
+        '/proj/tests/test_hazards.py':
+            'import importlib\n' +
+            'import json\n' +
+            'import os\n' +
+            'import subprocess\n' +
+            'import sys\n' +
+            'def test_all(raw: str, args: list[str]) -> None:\n' +
+            '    data = json.loads(raw)\n' +
+            '    assert data["status"] == "ok"\n' +
+            '    sys.path.insert(0, "/tmp")\n' +
+            '    os.system("echo hi")\n' +
+            '    subprocess.run(["echo"], text=True)\n' +
+            '    _ = " ".join(args)\n' +
+            '    importlib.reload(json)\n' +
+            '    try:\n' +
+            '        pass\n' +
+            '    except KeyboardInterrupt:\n' +
+            '        pass\n',
+    });
+    try {
+        service.setOptions(new CommandLineOptions(root, false));
+        const program = service.test_program;
+        program.setTrackedFiles(service.test_getFileNamesFromFileSpecs());
+        while (program.analyze()) {
+            // drain analysis
+        }
+        const rules = new Set(
+            program
+                .getDiagnostics(service.getConfigOptions())
+                .filter((d) => d.fileUri.getPath().replace(/\\/g, '/').endsWith('test_hazards.py'))
+                .flatMap((d) => d.diagnostics)
+                .map((d) => d.getRule())
+        );
+        // Runtime / import hazards MUST fire in tests
+        expect(rules.has(DiagnosticRule.reportSysPathMutation)).toBe(true);
+        expect(rules.has(DiagnosticRule.reportKeyboardInterruptHandling)).toBe(true);
+        expect(rules.has(DiagnosticRule.reportSubprocessEncoding)).toBe(true);
+        expect(rules.has(DiagnosticRule.reportOsSystemCall)).toBe(true);
+        expect(rules.has(DiagnosticRule.reportSpaceJoinCliArgs)).toBe(true);
+        expect(rules.has(DiagnosticRule.reportTestImportlibReload)).toBe(true);
+        // Domain-modeling rules MUST stay quiet in tests when checkTests=false
+        expect(rules.has(DiagnosticRule.reportUntypedDeserializer)).toBe(false);
+        expect(rules.has(DiagnosticRule.reportUntypedDictAccess)).toBe(false);
+        expect(rules.has(DiagnosticRule.reportDictRecord)).toBe(false);
+    } finally {
+        service.dispose();
+        tempFile.dispose();
+    }
+});
+
+test('#19: reportKeyboardInterruptHandling detects swallowed KBI, BaseException, bare except, ordering trap, and KBI003', () => {
+    validateResultsButBased(
+        analyzeWithRules('pyrighter_keyboard_interrupt.py', [DiagnosticRule.reportKeyboardInterruptHandling]),
+        { errors: expectedFromMarkers('pyrighter_keyboard_interrupt.py') }
+    );
+    validateResultsButBased(
+        analyzeWithRules('pyrighter_keyboard_interrupt_ok.py', [DiagnosticRule.reportKeyboardInterruptHandling]),
+        { errors: [] }
+    );
+});
+
+test('#19: reportBroadExceptWithoutKeyboardInterrupt, requireInterruptMainOnKeyboardInterrupt, and custom keyboardInterruptHandlers', () => {
+    const { root, service, tempFile } = createVfsService({
+        '/proj/pyproject.toml':
+            '[tool.pyrighter]\n' +
+            'typeCheckingMode = "basic"\n' +
+            'reportBroadExceptWithoutKeyboardInterrupt = "error"\n' +
+            'requireInterruptMainOnKeyboardInterrupt = true\n' +
+            'keyboardInterruptHandlers = ["custom_kbi_hook"]\n',
+        '/proj/src/kbi_strict.py':
+            'import _thread\n' +
+            'def custom_kbi_hook() -> None:\n' +
+            '    pass\n' +
+            'def bad_broad() -> None:\n' +
+            '    try:\n' +
+            '        pass\n' +
+            '    except Exception:\n' +
+            '        pass\n' +
+            'def bad_raise_only() -> None:\n' +
+            '    try:\n' +
+            '        pass\n' +
+            '    except KeyboardInterrupt:\n' +
+            '        raise\n' +
+            'def ok_custom_handler() -> None:\n' +
+            '    try:\n' +
+            '        pass\n' +
+            '    except KeyboardInterrupt:\n' +
+            '        custom_kbi_hook()\n' +
+            '    except Exception:\n' +
+            '        pass\n' +
+            'def ok_interrupt_main() -> None:\n' +
+            '    try:\n' +
+            '        pass\n' +
+            '    except KeyboardInterrupt:\n' +
+            '        _thread.interrupt_main()\n' +
+            '        raise\n' +
+            '    except Exception:\n' +
+            '        pass\n',
+    });
+    try {
+        service.setOptions(new CommandLineOptions(root, false));
+        const program = service.test_program;
+        program.setTrackedFiles(service.test_getFileNamesFromFileSpecs());
+        while (program.analyze()) {
+            // drain analysis
+        }
+        const fileDiags =
+            program
+                .getDiagnostics(service.getConfigOptions())
+                .find((d) => d.fileUri.getPath().replace(/\\/g, '/').endsWith('kbi_strict.py'))?.diagnostics ?? [];
+        const pairs = fileDiags
+            .filter(
+                (d) =>
+                    d.getRule() === DiagnosticRule.reportKeyboardInterruptHandling ||
+                    d.getRule() === DiagnosticRule.reportBroadExceptWithoutKeyboardInterrupt
+            )
+            .map((d) => [d.range.start.line, d.getRule()]);
+        expect(pairs).toEqual([
+            [6, DiagnosticRule.reportBroadExceptWithoutKeyboardInterrupt],
+            [11, DiagnosticRule.reportKeyboardInterruptHandling],
+        ]);
+    } finally {
+        service.dispose();
+        tempFile.dispose();
+    }
+});
+
+test('#20: reportSubprocessEncoding and reportOsSystemCall', () => {
+    const rules = [DiagnosticRule.reportSubprocessEncoding, DiagnosticRule.reportOsSystemCall];
+    validateResultsButBased(analyzeWithRules('pyrighter_subprocess_hazards.py', rules), {
+        errors: expectedFromMarkers('pyrighter_subprocess_hazards.py'),
+    });
+    validateResultsButBased(analyzeWithRules('pyrighter_subprocess_hazards_ok.py', rules), { errors: [] });
+});
+
+test('#20: reportSpaceJoinCliArgs', () => {
+    validateResultsButBased(analyzeWithRules('pyrighter_cli_join.py', [DiagnosticRule.reportSpaceJoinCliArgs]), {
+        errors: expectedFromMarkers('pyrighter_cli_join.py'),
+    });
+});
+
+test('#20: reportTestImportlibReload fires only inside test files', () => {
+    const { root, service, tempFile } = createVfsService({
+        '/proj/pyproject.toml': '[tool.pyrighter]\ntypeCheckingMode = "basic"\n',
+        '/proj/src/mod.py': 'X = 1\n',
+        '/proj/src/prod_reload.py':
+            'import importlib\n' +
+            'from importlib import reload\n' +
+            'from src import mod\n' +
+            'def refresh() -> None:\n' +
+            '    importlib.reload(mod)\n' +
+            '    reload(mod)\n',
+        '/proj/tests/test_reload.py':
+            'import importlib\n' +
+            'from importlib import reload\n' +
+            'from src import mod\n' +
+            'def test_refresh() -> None:\n' +
+            '    importlib.reload(mod)\n' +
+            '    reload(mod)\n',
+    });
+    try {
+        service.setOptions(new CommandLineOptions(root, false));
+        const program = service.test_program;
+        program.setTrackedFiles(service.test_getFileNamesFromFileSpecs());
+        while (program.analyze()) {
+            // drain analysis
+        }
+        const diags = program.getDiagnostics(service.getConfigOptions());
+        const rulesFor = (suffix: string) =>
+            diags
+                .find((d) => d.fileUri.getPath().replace(/\\/g, '/').endsWith(suffix))
+                ?.diagnostics.filter((d) => d.getRule() === DiagnosticRule.reportTestImportlibReload)
+                .map((d) => d.range.start.line) ?? [];
+        expect(rulesFor('/src/prod_reload.py')).toEqual([]);
+        expect(rulesFor('/tests/test_reload.py')).toEqual([4, 5]);
+    } finally {
+        service.dispose();
+        tempFile.dispose();
+    }
+});
+
+test('malformed {} baseline.json does not crash BaselineHandler', () => {
+    const tempFile = new RealTempFile();
+    try {
+        const fsEmptyBaseline = new TestFileSystem(/* ignoreCase */ true, {
+            cwd: normalizeSlashes('/'),
+            files: {
+                [normalizeSlashes('/proj/.pyrighter/baseline.json')]: '{}',
+                [normalizeSlashes('/proj/src/a.py')]: 'x = 1\n',
+            },
+        });
+        const sp = createServiceProvider(fsEmptyBaseline, new NullConsole(), tempFile);
+        const root = Uri.file(normalizeSlashes('/proj'), sp);
+        const cfg = new ConfigOptions(root);
+        const handler = new BaselineHandler(fsEmptyBaseline, cfg, new NullConsole());
+        const fileUri = Uri.file(normalizeSlashes('/proj/src/a.py'), sp);
+        expect(() => handler.sortDiagnosticsAndMatchBaseline(fileUri, undefined, [])).not.toThrow();
+        expect(handler.getContents()).toEqual({ files: {} });
+
+        const fsArrayBaseline = new TestFileSystem(/* ignoreCase */ true, {
+            cwd: normalizeSlashes('/'),
+            files: {
+                [normalizeSlashes('/proj/.pyrighter/baseline.json')]: '[]',
+                [normalizeSlashes('/proj/src/a.py')]: 'x = 1\n',
+            },
+        });
+        const sp2 = createServiceProvider(fsArrayBaseline, new NullConsole(), tempFile);
+        const root2 = Uri.file(normalizeSlashes('/proj'), sp2);
+        const cfg2 = new ConfigOptions(root2);
+        const handler2 = new BaselineHandler(fsArrayBaseline, cfg2, new NullConsole());
+        expect(() =>
+            handler2.sortDiagnosticsAndMatchBaseline(Uri.file(normalizeSlashes('/proj/src/a.py'), sp2), undefined, [])
+        ).not.toThrow();
+        expect(handler2.getContents()).toBeUndefined();
+    } finally {
+        tempFile.dispose();
+    }
 });

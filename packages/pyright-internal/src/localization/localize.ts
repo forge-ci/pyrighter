@@ -372,6 +372,24 @@ export namespace Localizer {
         export const reportPyrightIgnoreComment = () => getRawString('Diagnostic.reportPyrightIgnoreComment');
         export const reportUntypedObjectSignature = () =>
             new ParameterizedString<{ name: string }>(getRawString('Diagnostic.reportUntypedObjectSignature'));
+        export const reportKeyboardInterruptSwallow = () => getRawString('Diagnostic.reportKeyboardInterruptSwallow');
+        export const reportKeyboardInterruptRequireInterruptMain = () =>
+            getRawString('Diagnostic.reportKeyboardInterruptRequireInterruptMain');
+        export const reportKeyboardInterruptBroadSwallow = () =>
+            new ParameterizedString<{ clause: string }>(getRawString('Diagnostic.reportKeyboardInterruptBroadSwallow'));
+        export const reportKeyboardInterruptMisplacedHelper = () =>
+            new ParameterizedString<{ name: string }>(
+                getRawString('Diagnostic.reportKeyboardInterruptMisplacedHelper')
+            );
+        export const reportBroadExceptWithoutKeyboardInterrupt = () =>
+            getRawString('Diagnostic.reportBroadExceptWithoutKeyboardInterrupt');
+        export const reportSubprocessEncoding = () =>
+            new ParameterizedString<{ name: string }>(getRawString('Diagnostic.reportSubprocessEncoding'));
+        export const reportOsSystemCall = () =>
+            new ParameterizedString<{ name: string }>(getRawString('Diagnostic.reportOsSystemCall'));
+        export const reportSpaceJoinCliArgs = () =>
+            new ParameterizedString<{ name: string }>(getRawString('Diagnostic.reportSpaceJoinCliArgs'));
+        export const reportTestImportlibReload = () => getRawString('Diagnostic.reportTestImportlibReload');
         export const codeTooComplexToAnalyze = () => getRawString('Diagnostic.codeTooComplexToAnalyze');
         export const collectionAliasInstantiation = () =>
             new ParameterizedString<{ type: string; alias: string }>(

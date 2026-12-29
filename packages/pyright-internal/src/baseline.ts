@@ -272,7 +272,20 @@ export class BaselineHandler {
             return undefined;
         }
         try {
-            return JSON.parse(baselineFileContents);
+            const parsed: unknown = JSON.parse(baselineFileContents);
+            if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+                this._console.error('failed to parse baseline file - expected a JSON object');
+                return undefined;
+            }
+            const files = (parsed as { files?: unknown }).files;
+            if (files === undefined) {
+                return { files: {} };
+            }
+            if (!files || typeof files !== 'object' || Array.isArray(files)) {
+                this._console.error('failed to parse baseline file - expected "files" to be an object');
+                return undefined;
+            }
+            return parsed as BaselineData;
         } catch (e) {
             this._console.error(`failed to parse baseline file - ${e}`);
             return undefined;
@@ -297,9 +310,12 @@ export class BaselineHandler {
         let result;
         // if this is undefined it means the file isn't in the workspace
         if (relativePath) {
-            result = this.getContents()?.files[relativePath.toString()];
+            const files = this.getContents()?.files;
+            if (files && typeof files === 'object') {
+                result = files[relativePath.toString()];
+            }
         }
-        return result ?? [];
+        return Array.isArray(result) ? result : [];
     };
 
     private _filteredDiagnosticsToBaselineFormat = (filesWithDiagnostics: readonly FileDiagnostics[]): BaselineData => {

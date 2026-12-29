@@ -18,7 +18,14 @@ import {
     CommandLineLanguageServerOptions,
     CommandLineOptions,
 } from '../common/commandLineOptions';
-import { BasedConfigOptions, ConfigOptions, matchFileSpecs, PYRIGHTER_TOML_SECTION } from '../common/configOptions';
+import {
+    BasedConfigOptions,
+    ConfigOptions,
+    DiagnosticLevel,
+    matchFileSpecs,
+    PYRIGHTER_TOML_SECTION,
+    pyrighterAntiHazardRules,
+} from '../common/configOptions';
 import { ConsoleInterface, LogLevel, NoErrorConsole, StandardConsole, log } from '../common/console';
 import { isPromise, isString } from '../common/core';
 import { Diagnostic } from '../common/diagnostic';
@@ -1132,7 +1139,18 @@ export class AnalyzerService {
         projectRoot: Uri,
         fromLanguageServer: boolean
     ) {
+        const priorPyrighterLevels = new Map<string, DiagnosticLevel>();
+        if (commandLineOptions.typeCheckingMode !== undefined) {
+            for (const ruleName of pyrighterAntiHazardRules) {
+                priorPyrighterLevels.set(ruleName, (configOptions.diagnosticRuleSet as any)[ruleName]);
+            }
+        }
         configOptions.initializeTypeCheckingModeFromString(commandLineOptions.typeCheckingMode, this._console);
+        if (commandLineOptions.typeCheckingMode !== undefined && configOptions.effectiveTypeCheckingMode !== 'off') {
+            for (const [ruleName, level] of priorPyrighterLevels) {
+                (configOptions.diagnosticRuleSet as any)[ruleName] = level;
+            }
+        }
 
         if (commandLineOptions.extraPaths) {
             configOptions.ensureDefaultExtraPaths(

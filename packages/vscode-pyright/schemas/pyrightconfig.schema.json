@@ -655,6 +655,36 @@
       "title": "Controls reporting of bare `object` in non-edge function signatures (pyrighter, opt-in)",
       "default": "none"
     },
+    "reportKeyboardInterruptHandling": {
+      "$ref": "#/definitions/diagnostic",
+      "title": "Controls reporting of swallowed `KeyboardInterrupt` / bare `except:` / `except BaseException:` and misplaced interrupt helpers (pyrighter)",
+      "default": "none"
+    },
+    "reportBroadExceptWithoutKeyboardInterrupt": {
+      "$ref": "#/definitions/diagnostic",
+      "title": "Controls reporting of `except Exception:` without a sibling `except KeyboardInterrupt:` handler (pyrighter, opt-in)",
+      "default": "none"
+    },
+    "reportSubprocessEncoding": {
+      "$ref": "#/definitions/diagnostic",
+      "title": "Controls reporting of text-mode subprocess / `RunningProcess` calls missing an explicit `encoding=` argument (pyrighter)",
+      "default": "none"
+    },
+    "reportOsSystemCall": {
+      "$ref": "#/definitions/diagnostic",
+      "title": "Controls reporting of `os.system()` and `os.popen()` calls (pyrighter)",
+      "default": "none"
+    },
+    "reportSpaceJoinCliArgs": {
+      "$ref": "#/definitions/diagnostic",
+      "title": "Controls reporting of `\" \".join(...)` on CLI argument/flag sequences (pyrighter)",
+      "default": "none"
+    },
+    "reportTestImportlibReload": {
+      "$ref": "#/definitions/diagnostic",
+      "title": "Controls reporting of `importlib.reload()` calls inside test files (pyrighter)",
+      "default": "none"
+    },
     "reportEmptyAbstractUsage": {
       "$ref": "#/definitions/diagnostic",
       "title": "Controls reporting of attempted instantiation of an empty abstract class",
@@ -1107,6 +1137,24 @@
     "reportUntypedObjectSignature": {
       "$ref": "#/definitions/reportUntypedObjectSignature"
     },
+    "reportKeyboardInterruptHandling": {
+      "$ref": "#/definitions/reportKeyboardInterruptHandling"
+    },
+    "reportBroadExceptWithoutKeyboardInterrupt": {
+      "$ref": "#/definitions/reportBroadExceptWithoutKeyboardInterrupt"
+    },
+    "reportSubprocessEncoding": {
+      "$ref": "#/definitions/reportSubprocessEncoding"
+    },
+    "reportOsSystemCall": {
+      "$ref": "#/definitions/reportOsSystemCall"
+    },
+    "reportSpaceJoinCliArgs": {
+      "$ref": "#/definitions/reportSpaceJoinCliArgs"
+    },
+    "reportTestImportlibReload": {
+      "$ref": "#/definitions/reportTestImportlibReload"
+    },
     "pyrighterRules": {
       "$ref": "#/definitions/diagnostic",
       "title": "Composable default diagnostic level for pyrighter anti-hazard rules (pyrighter)"
@@ -1159,6 +1207,17 @@
       "items": { "type": "string" },
       "title": "Additional fully-qualified deserializer functions checked by reportUntypedDeserializer (pyrighter)",
       "default": []
+    },
+    "keyboardInterruptHandlers": {
+      "type": "array",
+      "items": { "type": "string" },
+      "title": "Additional recognized KeyboardInterrupt handler function names for reportKeyboardInterruptHandling (pyrighter)",
+      "default": []
+    },
+    "requireInterruptMainOnKeyboardInterrupt": {
+      "type": "boolean",
+      "title": "Require `_thread.interrupt_main()` or a recognized handler (not bare `raise` alone) in `except KeyboardInterrupt:` (pyrighter)",
+      "default": false
     },
     "reportEmptyAbstractUsage": {
       "$ref": "#/definitions/reportEmptyAbstractUsage"
@@ -1587,6 +1646,24 @@
           },
           "reportUntypedObjectSignature": {
             "$ref": "#/definitions/reportUntypedObjectSignature"
+          },
+          "reportKeyboardInterruptHandling": {
+            "$ref": "#/definitions/reportKeyboardInterruptHandling"
+          },
+          "reportBroadExceptWithoutKeyboardInterrupt": {
+            "$ref": "#/definitions/reportBroadExceptWithoutKeyboardInterrupt"
+          },
+          "reportSubprocessEncoding": {
+            "$ref": "#/definitions/reportSubprocessEncoding"
+          },
+          "reportOsSystemCall": {
+            "$ref": "#/definitions/reportOsSystemCall"
+          },
+          "reportSpaceJoinCliArgs": {
+            "$ref": "#/definitions/reportSpaceJoinCliArgs"
+          },
+          "reportTestImportlibReload": {
+            "$ref": "#/definitions/reportTestImportlibReload"
           },
           "extraPaths": {
             "$ref": "#/definitions/extraPaths"

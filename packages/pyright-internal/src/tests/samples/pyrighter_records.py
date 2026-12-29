@@ -131,3 +131,9 @@ def pair() -> tuple[int, str]: ...  # E: reportTupleRecord
 
 first, second = pair()  # E: reportTupleRecord
 quotient, remainder = divmod(7, 2)  # library code is not ours to fix
+
+
+# --- FastLED DCT001 / DCT002 parity
+def dct001_complex_dict(cfg: dict[str, str | int | float]) -> None: ...  # E: reportDictRecord
+def dct001_complex_key(cfg: dict[str | int | float, str]) -> None: ...  # E: reportDictRecord
+def dct002_complex_tuple(row: tuple[int, str, float]) -> None: ...  # E: reportTupleRecord
