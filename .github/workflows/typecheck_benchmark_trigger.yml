@@ -5,20 +5,39 @@ on:
     types:
       - created
 
-permissions:
-  actions: write # zizmor: ignore[excessive-permissions] from upstream
-  contents: read # idk
-  pull-requests: read # idk
+permissions: {}
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  # ci-plan: build/ci_benchmark_plan.py::BenchmarkTriggerPlan
+  plan:
+    name: Compute benchmark trigger plan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read # read build/ci_benchmark_plan.py
+    outputs:
+      plan: ${{ steps.decide.outputs.plan }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Compute typed benchmark trigger plan
+        id: decide
+        run: python3 build/ci_benchmark_plan.py
+
   trigger:
     name: Authorize benchmark request
-    if: ${{ github.event.issue.pull_request && github.event.issue.state == 'open' && startsWith(github.event.comment.body, '/benchmark') }}
+    needs: [plan]
+    if: ${{ fromJSON(needs.plan.outputs.plan).should_trigger }}
     runs-on: ubuntu-latest
+    permissions:
+      actions: write # zizmor: ignore[excessive-permissions] from upstream
+      contents: read # read repository metadata for workflow dispatch
+      pull-requests: read # read pull request metadata for benchmark dispatch
     steps:
       - name: Trigger benchmark for authorized maintainer
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
