@@ -86,8 +86,16 @@ def assign_lit(h: str) -> None:
     row = {"host": h, "count": 1}  # E: reportDictRecord
 
 
+def assign_dynamic_uniform_record(stamp: str, reason: str) -> None:
+    patch = {"status": "cancelled", "updated_at": stamp, "reason": reason}  # E: reportDictRecord
+
+
 def spread_lit(base: dict[str, str], h: str) -> None:
     row = {**base, "host": h, "ok": True}  # E: reportDictRecord
+
+
+def spread_single_override_on_bag(base: dict[str, Any]) -> None:  # E: reportDictRecord
+    patched = {**base, "status": "cancelled"}  # E: reportDictRecord
 
 
 def inline_dumps(h: str) -> str:

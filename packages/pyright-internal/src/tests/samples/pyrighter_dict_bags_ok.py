@@ -133,6 +133,7 @@ def maps_ok(
     env["FOO"] = "1"
     env.update({"BAR": "2"})
     _ = {**os.environ, "FOO": "1", "BAR": "2"}
+    _ = {**os.environ, "FOO": "1"}
     return dict(os.environ, FOO="1", BAR="2")
 
 
