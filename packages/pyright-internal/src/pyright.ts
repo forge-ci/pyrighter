@@ -834,6 +834,7 @@ async function runMultiThreaded(
             } catch {
                 output.error(`Invalid message from worker: ${message}`);
                 exitStatus.resolve(ExitStatus.FatalError);
+                return;
             }
 
             // If the exit status has already been resolved, another thread
@@ -891,7 +892,21 @@ async function runMultiThreaded(
         analyzeNextFile(i);
     }
 
-    return await exitStatus.promise;
+    try {
+        return await exitStatus.promise;
+    } finally {
+        for (const worker of workers) {
+            workersShutdown.add(worker);
+            if (worker.connected) {
+                try {
+                    worker.disconnect();
+                } catch {
+                    // Ignore IPC disconnect errors during teardown.
+                }
+            }
+            worker.kill();
+        }
+    }
 }
 
 // This is the message loop for a worker process used used for

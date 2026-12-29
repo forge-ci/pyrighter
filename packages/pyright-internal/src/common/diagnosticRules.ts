@@ -139,4 +139,11 @@ export enum DiagnosticRule {
     reportTypeIgnoreComment = 'reportTypeIgnoreComment',
     reportPyrightIgnoreComment = 'reportPyrightIgnoreComment',
     reportUntypedObjectSignature = 'reportUntypedObjectSignature',
+    reportKeyboardInterruptHandling = 'reportKeyboardInterruptHandling',
+    reportBroadExceptWithoutKeyboardInterrupt = 'reportBroadExceptWithoutKeyboardInterrupt',
+    reportSubprocessEncoding = 'reportSubprocessEncoding',
+    reportOsSystemCall = 'reportOsSystemCall',
+    reportSpaceJoinCliArgs = 'reportSpaceJoinCliArgs',
+    reportTestImportlibReload = 'reportTestImportlibReload',
+    reportFileTooLong = 'reportFileTooLong',
 }

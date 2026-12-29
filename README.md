@@ -14,27 +14,57 @@ pyrighter is **not affiliated with Microsoft pyright or basedpyright**.
 
 ```sh
 uvx pyrighter --version
-# pyrighter 0.2.0 (basedpyright 1.40.3) - more right than pyright
+# pyrighter 0.4.0 (basedpyright 1.40.3) - more right than pyright
 uvx pyrighter src/
 ```
 
-## What's different
+## Opt-out-only by default
 
-pyrighter adds a `"pyrighter"` type-checking mode, and makes it the default. It is basedpyright's `"recommended"`
-mode plus the rules below, each set to `error`. The rules are **off** in every basedpyright mode (`off`, `basic`,
-`standard`, `strict`, `recommended`, `all`), so an existing `typeCheckingMode` setting keeps behaving as it did.
+pyrighter adds a `"pyrighter"` type-checking mode and makes it the default. Stock `pyrighter` enforces all
+anti-hazard rules below as `error` **opt-out-only across every config source** — zero-config,
+`[tool.pyrighter]`, `[tool.basedpyright]`, `[tool.pyright]`, and `pyrightconfig.json` — regardless of whether
+`typeCheckingMode` is `basic`, `standard`, `strict`, `recommended`, `all`, or `pyrighter`:
 
-| Rule                    | Flags                                                                                                                                                                                                                                                                                 | Fix                                                        | Real-world origin                                                            |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `reportSysPathMutation` | `sys.path.insert/append/extend(...)`, `sys.path[...] = ...`, `sys.path += ...`, `sys.path = ...`, `site.addsitedir(...)`                                                                                                                                                              | make it a real package; run it with `uv run` / `uvx`       | agents patching `sys.path.insert(0, ...)` so a script can import its sibling |
-| `reportDictRecord`      | dicts used as records: any `dict`/`Mapping` returned or stored in a dataclass field; nested (`dict[str, dict[...]]`) or untyped (`dict[str, object]`, `dict[str, Any]`) maps as parameters or variables; `{"name": ..., "count": ...}` literals with fixed keys and mixed value types | a frozen `@dataclass`                                      | agents passing `dict[str, dict[str, Any]]` through a program                 |
-| `reportTupleRecord`     | fixed-length tuples used as records: `-> tuple[int, list[str], int]`, `list[tuple[str, str]]`, and unpacking a first-party function's record tuple (`a, b = f()`)                                                                                                                     | a frozen `@dataclass` (`tuple[X, ...]` sequences are fine) | agents returning three-slot tuples nobody can read                           |
-| `reportStringlyTyped`   | a first-party `str` (or `Literal[...]`) variable, parameter or attribute compared against 2+ distinct string literals with `==`, `!=`, `in` or `match`/`case`                                                                                                                         | `enum.StrEnum`                                             | agents branching on `mode == "fast"` / `mode == "slow"`                      |
+-   Set `pyrighterRules = "none"` (or `"warning"`) to disable/downgrade all anti-hazard rules at once.
+-   Set any individual rule (e.g. `reportDictRecord = "none"`) to opt out per rule.
+-   Set `typeCheckingMode = "off"` to disable all checking.
+-   **Runtime & import hazard rules** (`reportKeyboardInterruptHandling`, `reportSysPathMutation`,
+    `reportSubprocessEncoding`, `reportOsSystemCall`, `reportSpaceJoinCliArgs`, `reportTestImportlibReload`,
+    `reportFileTooLong`) run on **both production code and test files** even when `checkTests = false`.
+-   **Domain-modeling rules** (`reportDictRecord`, `reportStringlyTyped*`, etc.) skip test files by default unless
+    `checkTests = true`.
 
-`reportDictRecord` and `reportTupleRecord` port [forge-ci/ci.yml](https://github.com/forge-ci/ci.yml)'s `PY-002`
-checker. Allowed by design: flat scalar lookup maps (`dict[str, int]`) as parameters and variables, indexes of
-dataclasses (`dict[str, Entry]`), and serialization-boundary documents whose values are one of the type aliases
-`JsonValue`, `JsonObject`, `JsonDict`, `JSON`, `TomlValue`, `TomlDict`, `YamlValue`.
+### Anti-hazard rules (default `error`, opt-out-only)
+
+| Rule                              | Scope               | Flags                                                                                                                                                                                                | Fix                                                                                |
+| --------------------------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `reportKeyboardInterruptHandling` | prod + tests        | `except KeyboardInterrupt:` / `except BaseException:` / bare `except:` swallowing Ctrl-C, or misplaced `handle_keyboard_interrupt()` / `notify_main_thread()` calls outside a KBI handler (`KBI003`) | `raise`, `_thread.interrupt_main()`, or delegate to a recognized interrupt handler |
+| `reportSysPathMutation`           | prod + tests        | `sys.path.{insert,append,extend,remove,pop,clear}(...)`, `sys.path[...] =`, `sys.path +=`, `sys.path =`, `site.addsitedir(...)`, `os.environ["PYTHONPATH"]` writes                                   | Make it a real package; run with `uv run` / `uvx`                                  |
+| `reportSubprocessEncoding`        | prod + tests        | `subprocess.{run,Popen,check_output,check_call,call}` in text mode (`text=True` / `universal_newlines=True` / `errors=`) or `RunningProcess` text capture without explicit `encoding=`               | Pass `encoding="utf-8"` (with `errors="replace"` if appropriate)                   |
+| `reportOsSystemCall`              | prod + tests        | `os.system(...)` and `os.popen(...)`                                                                                                                                                                 | Use `subprocess.run([...], ...)` or `RunningProcess`                               |
+| `reportSpaceJoinCliArgs`          | prod + tests        | `" ".join(args)` / `' '.join(cmd)` on CLI argument/flag sequences                                                                                                                                    | Use `shlex.join(args)` for display or iterate the sequence                         |
+| `reportTestImportlibReload`       | tests only          | `importlib.reload(...)` inside test files (breaks class & `Enum` identity)                                                                                                                           | Use `monkeypatch`                                                                  |
+| `reportFileTooLong`               | prod + tests        | Python files exceeding `fileMaxLinesWarn` (default `1500`, warning) or `fileMaxLinesError` (default `2000`, error) lines                                                                             | Split into smaller, focused modules                                                |
+| `reportDictRecord`                | prod (`checkTests`) | Bare/untyped/heterogeneous/nested dicts, wire-bag types outside edges, dict literals with mixed values, `dict(k=v, ...)`                                                                             | Frozen `@dataclass` or concrete `TypedDict`                                        |
+| `reportTupleRecord`               | prod (`checkTests`) | Fixed-length positional tuples (`tuple[int, str, float]`, `list[tuple[str, str]]`) and unpacking record tuples                                                                                       | Frozen `@dataclass` (`tuple[X, ...]` sequences are fine)                           |
+| `reportStringlyTyped`             | prod (`checkTests`) | First-party `str` compared against closed-set tag literals (`==`, `!=`, `in`, `match`/`case`)                                                                                                        | Plain `enum.Enum` parsed at the edge                                               |
+| `reportStringlyTypedField`        | prod (`checkTests`) | Closed-set `str` fields (`mode`, `kind`, `state`, `status`, ...) on dataclasses / `NamedTuple`                                                                                                       | Plain `enum.Enum` (or `NewType` / `FreeText`)                                      |
+| `reportEnumValueLeakage`          | prod (`checkTests`) | First-party `Enum.value` / `.name` reads outside edge functions                                                                                                                                      | Pass the enum member; serialize only at edges                                      |
+| `reportStringLiteralUnion`        | prod (`checkTests`) | Multi-member `Literal["a", "b", ...]` closed sets outside edges                                                                                                                                      | Plain `enum.Enum`                                                                  |
+| `reportStrEnum`                   | prod (`checkTests`) | `StrEnum` / `(str, Enum)` subclasses and string comparisons                                                                                                                                          | Plain `enum.Enum`                                                                  |
+| `reportUntypedDictAccess`         | prod (`checkTests`) | String-keyed `[]`, `.get()`, `.pop()`, `.setdefault()`, `in`, `.update()` on untyped dicts outside edges                                                                                             | Parse into a frozen `@dataclass` / `TypedDict` at the edge                         |
+| `reportDataclassErasure`          | prod (`checkTests`) | `dataclasses.asdict()` erasing typed dataclasses into `dict[str, Any]`                                                                                                                               | Explicit `to_wire()` returning a `TypedDict`                                       |
+| `reportUntypedDeserializer`       | prod (`checkTests`) | `json.loads` / `yaml.safe_load` / `tomllib.loads` outside typed parse edges (`parse_*` / `# pyrighter: edge`)                                                                                        | Parse eagerly inside a typed edge function                                         |
+| `reportEdgeBagReturn`             | prod (`checkTests`) | Parse edges and serializers returning untyped dict/JSON/`object` bags                                                                                                                                | Return a frozen `@dataclass`, `Enum`, or concrete `TypedDict`                      |
+| `reportTypeIgnoreComment`         | all files           | `# type: ignore` comments                                                                                                                                                                            | Fix the error or use rule-specific `# pyright: ignore[ruleName]`                   |
+
+### Opt-in rules (default `none`)
+
+| Rule                                        | Flags                                                                                                                                                                                                  |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `reportBroadExceptWithoutKeyboardInterrupt` | `except Exception:` without a sibling `except KeyboardInterrupt:` handler (FastLED `KBI001` parity for threaded repos; pair with `requireInterruptMainOnKeyboardInterrupt = true` for `KBI002` parity) |
+| `reportPyrightIgnoreComment`                | Bans `# pyright: ignore` comments entirely                                                                                                                                                             |
+| `reportUntypedObjectSignature`              | Bans bare `object` in non-edge function signatures                                                                                                                                                     |
 
 ## Parallel by default (`--threads`)
 

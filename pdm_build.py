@@ -43,7 +43,13 @@ class Hook(BuildHookInterface):
         try:
             # need shell because gg.cmd doesn't work otherwise for some reason...
             _ = run(  # ruff: ignore[subprocess-popen-with-shell-equals-true]
-                f"{gg_executable} {command}", capture_output=True, check=True, text=True, shell=True
+                f"{gg_executable} {command}",
+                capture_output=True,
+                check=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                shell=True,
             )
         except CalledProcessError as e:
             # whats the point of capture_output if `CalledProcessError` doesn't include the stderr

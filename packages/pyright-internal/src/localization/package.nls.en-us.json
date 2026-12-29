@@ -1861,7 +1861,17 @@
         "reportEdgeBagReturn": "Edge/serializer `{name}()` returns untyped bag `{type}`. Parse eagerly and return a frozen `@dataclass`, `Enum`, or concrete `TypedDict` instead",
         "reportTypeIgnoreComment": "`# type: ignore` is banned in pyrighter mode. Fix the underlying type error or use a rule-specific `# pyright: ignore[ruleName]`",
         "reportPyrightIgnoreComment": "`# pyright: ignore` is disallowed by `reportPyrightIgnoreComment`. Fix the underlying type error instead",
-        "reportUntypedObjectSignature": "Signature `{name}` uses untyped `object` outside a typed edge. Use a concrete domain type instead"
+        "reportUntypedObjectSignature": "Signature `{name}` uses untyped `object` outside a typed edge. Use a concrete domain type instead",
+        "reportKeyboardInterruptSwallow": "`KeyboardInterrupt` handler swallows Ctrl-C. Re-raise (`raise`), call `_thread.interrupt_main()`, or delegate to a recognized interrupt handler",
+        "reportKeyboardInterruptRequireInterruptMain": "`KeyboardInterrupt` handler must call `_thread.interrupt_main()` or a recognized interrupt handler (`requireInterruptMainOnKeyboardInterrupt` is enabled)",
+        "reportKeyboardInterruptBroadSwallow": "`{clause}` swallows `KeyboardInterrupt`. Add a preceding `except KeyboardInterrupt:` handler, re-raise (`raise`), call `_thread.interrupt_main()`, or dispatch on `isinstance(..., KeyboardInterrupt)`",
+        "reportKeyboardInterruptMisplacedHelper": "`{name}()` called outside a `KeyboardInterrupt` handler falsely signals an interrupt during normal execution",
+        "reportBroadExceptWithoutKeyboardInterrupt": "`except Exception` has no sibling `except KeyboardInterrupt` handler. Add an explicit `except KeyboardInterrupt:` clause",
+        "reportSubprocessEncoding": "Text-mode `{name}()` call without explicit `encoding=` falls back to the locale codec (cp1252 on Windows). Pass `encoding=\"utf-8\"` (usually with `errors=\"replace\"`)",
+        "reportOsSystemCall": "`{name}()` spawns a shell with no way to bound, drain, or safely quote arguments. Use `subprocess.run(...)` with an argv list (or `RunningProcess`) instead",
+        "reportSpaceJoinCliArgs": "Joining CLI argument sequence `{name}` with `\" \".join(...)` corrupts arguments containing spaces. Use `shlex.join({name})` for display or iterate the sequence directly",
+        "reportTestImportlibReload": "`importlib.reload()` inside a test rebuilds classes and enums, breaking identity checks (`Enum.A == Enum.A`). Use `monkeypatch` instead",
+        "reportFileTooLong": "File has {lines} lines, exceeding the {limit}-line limit. Split it into smaller, focused modules"
     },
     "DiagnosticAddendum": {
         "annotatedNotAllowed": {

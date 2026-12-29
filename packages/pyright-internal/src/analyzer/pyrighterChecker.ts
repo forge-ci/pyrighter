@@ -23,15 +23,25 @@
  *   reportUntypedDeserializer    json.loads / yaml.safe_load / tomllib.loads outside typed edges
  *   reportEdgeBagReturn          edge/serializer functions returning untyped bags
  *   reportUntypedObjectSignature opt-in ban on `object` in non-edge signatures
+ *   reportKeyboardInterruptHandling
+ *                                swallowed KeyboardInterrupt / bare except / BaseException & KBI003
+ *   reportBroadExceptWithoutKeyboardInterrupt
+ *                                opt-in FastLED KBI001 (except Exception without KBI sibling)
+ *   reportSubprocessEncoding     text-mode subprocess / RunningProcess without explicit encoding=
+ *   reportOsSystemCall           os.system / os.popen
+ *   reportSpaceJoinCliArgs       " ".join(...) on CLI argument/flag sequences
+ *   reportTestImportlibReload    importlib.reload(...) inside test files
+ *   reportFileTooLong            file line count limit (default 1500 warn / 2000 error)
  */
 
-import { defaultPyrighterOptions, PyrighterOptions } from '../common/configOptions';
+import { defaultPyrighterOptions, DiagnosticLevel, PyrighterOptions } from '../common/configOptions';
 import { DiagnosticRule } from '../common/diagnosticRules';
 import { convertOffsetToPosition, convertOffsetsToRange } from '../common/positionUtils';
 import { Range, TextRange } from '../common/textRange';
 import { Uri } from '../common/uri/uri';
 import { LocMessage } from '../localization/localize';
 import {
+    ArgCategory,
     AssignmentNode,
     AugmentedAssignmentNode,
     BinaryOperationNode,
@@ -39,8 +49,12 @@ import {
     ClassNode,
     DelNode,
     DictionaryNode,
+    ExceptNode,
     ExpressionNode,
     FunctionNode,
+    IfNode,
+    ImportAsNode,
+    ImportFromNode,
     IndexNode,
     MatchNode,
     MemberAccessNode,
@@ -49,14 +63,16 @@ import {
     ParseNode,
     ParseNodeType,
     PatternAtomNode,
+    RaiseNode,
     ReturnNode,
     TernaryNode,
+    TryNode,
     TypeAliasNode,
     TypeAnnotationNode,
     YieldNode,
 } from '../parser/parseNodes';
 import { ModuleImport } from '../parser/parser';
-import { OperatorType } from '../parser/tokenizerTypes';
+import { KeywordType, OperatorType } from '../parser/tokenizerTypes';
 import { AnalyzerFileInfo } from './analyzerFileInfo';
 import * as ParseTreeUtils from './parseTreeUtils';
 import { ParseTreeWalker } from './parseTreeWalker';
@@ -93,7 +109,29 @@ export const boundaryTypeAliases: ReadonlySet<string> = new Set([
 ]);
 
 const dictLikeClasses = ['dict', 'Dict', 'Mapping', 'MutableMapping', 'defaultdict', 'DefaultDict', 'OrderedDict'];
-const sysPathMutators = new Set(['insert', 'append', 'extend']);
+const sysPathMutators = new Set(['insert', 'append', 'extend', 'remove', 'pop', 'clear']);
+const DEFAULT_KBI_HANDLERS = new Set([
+    'handle_keyboard_interrupt',
+    'handle_keyboard_interrupt_properly',
+    'notify_main_thread',
+    'interrupt_main',
+]);
+const DEFAULT_MISPLACED_KBI_HELPERS = new Set([
+    'handle_keyboard_interrupt',
+    'handle_keyboard_interrupt_properly',
+    'notify_main_thread',
+]);
+const KBI_HANDLER_NAME_RE = /(keyboard_interrupt|interrupt_main)/i;
+const KBI_HELPER_DEF_RE = /(keyboard_interrupt|notify_main_thread)/i;
+const SUBPROCESS_TEXT_CALLS = new Set([
+    'subprocess.run',
+    'subprocess.Popen',
+    'subprocess.check_output',
+    'subprocess.check_call',
+    'subprocess.call',
+]);
+const OS_SYSTEM_CALLS = new Set(['os.system', 'os.popen', 'posix.system', 'nt.system']);
+const CLI_ARG_NAME_RE = /(^|_)(args|argv|cmd|command|flags)$/i;
 
 const DEFAULT_DESERIALIZERS = new Set([
     'json.loads',
@@ -182,11 +220,15 @@ interface StringComparisonGroup {
 export class PyrighterChecker extends ParseTreeWalker {
     private readonly _options: PyrighterOptions;
     private readonly _lines: string[];
+    private readonly _isTestFile: boolean;
+    private readonly _checkDomainRules: boolean;
     private readonly _isEdgeHelperModule: boolean;
     private readonly _edgeFuncPatterns: RegExp[];
     private readonly _serializerFuncPatterns: RegExp[];
     private readonly _deserializers: Set<string>;
     private readonly _exemptEnumValues: Set<string>;
+    private readonly _kbiHandlers: Set<string>;
+    private readonly _misplacedKbiHelpers: Set<string>;
     private readonly _funcStack: FuncState[] = [];
     private readonly _classStack: { node: ClassNode; isEdge: boolean; isStruct: boolean; isTypedDict: boolean }[] = [];
     private readonly _edgeEnumFullNames = new Set<string>();
@@ -196,50 +238,135 @@ export class PyrighterChecker extends ParseTreeWalker {
     private readonly _checkedAnnotations = new Set<number>();
     private readonly _safeDeserializerRanges: Range[] = [];
     private readonly _stringComparisons = new Map<string, StringComparisonGroup>();
+    private readonly _osModuleAliases = new Set<string>(['os']);
+    private readonly _osSystemAliases = new Map<string, 'os.system' | 'os.popen'>();
+    private readonly _osEnvironAliases = new Set<string>();
+    private readonly _sysModuleAliases = new Set<string>(['sys']);
+    private readonly _importlibModuleAliases = new Set<string>(['importlib']);
+    private readonly _importlibReloadAliases = new Set<string>();
+    private readonly _subprocessModuleAliases = new Set<string>(['subprocess']);
+    private readonly _subprocessCallAliases = new Map<string, string>();
 
-    private constructor(private readonly _evaluator: TypeEvaluator, private readonly _fileInfo: AnalyzerFileInfo) {
+    private constructor(
+        private readonly _evaluator: TypeEvaluator,
+        private readonly _fileInfo: AnalyzerFileInfo,
+        isTestFile: boolean,
+        checkDomainRules: boolean
+    ) {
         super();
         this._options = _fileInfo.pyrighterOptions ?? defaultPyrighterOptions();
         this._lines = (_fileInfo.sourceText ?? '').split(/\r?\n/);
+        this._isTestFile = isTestFile;
+        this._checkDomainRules = checkDomainRules;
         this._edgeFuncPatterns = this._options.edgeFunctionPatterns.map((p) => new RegExp(p));
         this._serializerFuncPatterns = this._options.serializerFunctionPatterns.map((p) => new RegExp(p));
         this._deserializers = new Set([...DEFAULT_DESERIALIZERS, ...this._options.extraDeserializers]);
         this._exemptEnumValues = new Set(this._options.exemptEnumValueLeakage);
+        this._kbiHandlers = new Set([...DEFAULT_KBI_HANDLERS, ...this._options.keyboardInterruptHandlers]);
+        this._misplacedKbiHelpers = new Set([
+            ...DEFAULT_MISPLACED_KBI_HELPERS,
+            ...this._options.keyboardInterruptHandlers,
+        ]);
         this._isEdgeHelperModule = this._detectEdgeHelperModule();
     }
 
     static check(evaluator: TypeEvaluator, fileInfo: AnalyzerFileInfo, moduleNode: ModuleNode) {
+        if (fileInfo.isStubFile) {
+            return;
+        }
         const rules = fileInfo.diagnosticRuleSet;
-        if (
-            fileInfo.isStubFile ||
-            (rules.reportSysPathMutation === 'none' &&
-                rules.reportDictRecord === 'none' &&
-                rules.reportTupleRecord === 'none' &&
-                rules.reportStringlyTyped === 'none' &&
-                rules.reportStringlyTypedField === 'none' &&
-                rules.reportEnumValueLeakage === 'none' &&
-                rules.reportStringLiteralUnion === 'none' &&
-                rules.reportStrEnum === 'none' &&
-                rules.reportUntypedDictAccess === 'none' &&
-                rules.reportDataclassErasure === 'none' &&
-                rules.reportUntypedDeserializer === 'none' &&
-                rules.reportEdgeBagReturn === 'none' &&
-                rules.reportUntypedObjectSignature === 'none')
-        ) {
+        const hasRuntimeRule =
+            rules.reportSysPathMutation !== 'none' ||
+            rules.reportKeyboardInterruptHandling !== 'none' ||
+            rules.reportBroadExceptWithoutKeyboardInterrupt !== 'none' ||
+            rules.reportSubprocessEncoding !== 'none' ||
+            rules.reportOsSystemCall !== 'none' ||
+            rules.reportSpaceJoinCliArgs !== 'none' ||
+            rules.reportTestImportlibReload !== 'none' ||
+            rules.reportFileTooLong !== 'none';
+        const hasDomainRule =
+            rules.reportDictRecord !== 'none' ||
+            rules.reportTupleRecord !== 'none' ||
+            rules.reportStringlyTyped !== 'none' ||
+            rules.reportStringlyTypedField !== 'none' ||
+            rules.reportEnumValueLeakage !== 'none' ||
+            rules.reportStringLiteralUnion !== 'none' ||
+            rules.reportStrEnum !== 'none' ||
+            rules.reportUntypedDictAccess !== 'none' ||
+            rules.reportDataclassErasure !== 'none' ||
+            rules.reportUntypedDeserializer !== 'none' ||
+            rules.reportEdgeBagReturn !== 'none' ||
+            rules.reportUntypedObjectSignature !== 'none';
+
+        if (!hasRuntimeRule && !hasDomainRule) {
             return;
         }
+
         const opts = fileInfo.pyrighterOptions ?? defaultPyrighterOptions();
-        if (!opts.checkTests && isTestFileUri(fileInfo.fileUri, fileInfo.executionEnvironment.root)) {
+        const isTestFile = isTestFileUri(fileInfo.fileUri, fileInfo.executionEnvironment.root);
+        const checkDomainRules = opts.checkTests || !isTestFile;
+        if (!hasRuntimeRule && !checkDomainRules) {
             return;
         }
-        const checker = new PyrighterChecker(evaluator, fileInfo);
-        checker._preScanEdgeEnums(moduleNode);
+
+        const checker = new PyrighterChecker(evaluator, fileInfo, isTestFile, checkDomainRules);
+        if (rules.reportFileTooLong !== 'none') {
+            checker._checkFileLength();
+        }
+        if (checkDomainRules) {
+            checker._preScanEdgeEnums(moduleNode);
+        }
         checker.walk(moduleNode);
-        checker._reportStringlyTyped();
-        checker._suppressScopedDeserializerReportAny();
+        if (checkDomainRules) {
+            checker._reportStringlyTyped();
+            checker._suppressScopedDeserializerReportAny();
+        }
     }
 
     // ---------------------------------------------------------------- visitors
+
+    override visitImportAs(node: ImportAsNode): boolean {
+        const modName = node.d.module.d.nameParts.map((p) => p.d.value).join('.');
+        const local = node.d.alias?.d.value ?? node.d.module.d.nameParts[0]?.d.value;
+        if (local) {
+            if (modName === 'os') {
+                this._osModuleAliases.add(local);
+            } else if (modName === 'sys') {
+                this._sysModuleAliases.add(local);
+            } else if (modName === 'importlib') {
+                this._importlibModuleAliases.add(local);
+            } else if (modName === 'subprocess') {
+                this._subprocessModuleAliases.add(local);
+            }
+        }
+        return true;
+    }
+
+    override visitImportFrom(node: ImportFromNode): boolean {
+        if (node.d.module.d.leadingDots > 0) {
+            return true;
+        }
+        const modName = node.d.module.d.nameParts.map((p) => p.d.value).join('.');
+        for (const imp of node.d.imports) {
+            const orig = imp.d.name.d.value;
+            const local = imp.d.alias?.d.value ?? orig;
+            if (modName === 'os') {
+                if (orig === 'system' || orig === 'popen') {
+                    this._osSystemAliases.set(local, orig === 'system' ? 'os.system' : 'os.popen');
+                } else if (orig === 'environ') {
+                    this._osEnvironAliases.add(local);
+                }
+            } else if (modName === 'importlib' && orig === 'reload') {
+                this._importlibReloadAliases.add(local);
+            } else if (modName === 'subprocess') {
+                const candidate = `subprocess.${orig}`;
+                if (SUBPROCESS_TEXT_CALLS.has(candidate)) {
+                    this._subprocessCallAliases.set(local, candidate);
+                }
+            }
+        }
+        return true;
+    }
 
     override visitFunction(node: FunctionNode): boolean {
         const name = node.d.name.d.value;
@@ -261,7 +388,7 @@ export class PyrighterChecker extends ParseTreeWalker {
         const hasTypedReturn = (name === 'main' && !retIsBag) || (node.d.returnAnnotation !== undefined && !retIsBag);
 
         // Check return annotation
-        if (node.d.returnAnnotation && retType) {
+        if (this._checkDomainRules && node.d.returnAnnotation && retType) {
             if (!this._isEdgeHelperModule) {
                 if (isParseEdge || isSerializer) {
                     if (retIsBag && this._rules.reportEdgeBagReturn !== 'none') {
@@ -336,7 +463,7 @@ export class PyrighterChecker extends ParseTreeWalker {
             if (annotation) {
                 this._checkedAnnotations.add(annotation.id);
                 const paramType = this._evaluator.getTypeOfAnnotation(annotation);
-                if (!this._isEdgeHelperModule) {
+                if (this._checkDomainRules && !this._isEdgeHelperModule) {
                     this._checkCoreAnnotation(annotation, paramType, allowEdgeBagInput);
                     if (this._rules.reportTupleRecord !== 'none' && hasRecordTuple(paramType, new Set())) {
                         this._evaluator.addDiagnostic(
@@ -385,7 +512,7 @@ export class PyrighterChecker extends ParseTreeWalker {
         const isEdge = this._hasEdgeMarker(startLine, nameLine);
         const classType = this._evaluator.getTypeOfClass(node)?.classType;
 
-        if (classType && this._rules.reportStrEnum !== 'none' && isStrEnumClass(classType)) {
+        if (this._checkDomainRules && classType && this._rules.reportStrEnum !== 'none' && isStrEnumClass(classType)) {
             this._evaluator.addDiagnostic(
                 DiagnosticRule.reportStrEnum,
                 LocMessage.reportStrEnum().format({ name: node.d.name.d.value }),
@@ -411,7 +538,7 @@ export class PyrighterChecker extends ParseTreeWalker {
     }
 
     override visitTypeAlias(node: TypeAliasNode): boolean {
-        if (this._isEdgeHelperModule) {
+        if (!this._checkDomainRules || this._isEdgeHelperModule) {
             return true;
         }
         const startLine = this._lineOf(node.start);
@@ -430,7 +557,7 @@ export class PyrighterChecker extends ParseTreeWalker {
         }
         this._checkedAnnotations.add(node.d.annotation.id);
 
-        if (this._isEdgeHelperModule) {
+        if (!this._checkDomainRules || this._isEdgeHelperModule) {
             return true;
         }
 
@@ -489,10 +616,15 @@ export class PyrighterChecker extends ParseTreeWalker {
         if (this._rules.reportSysPathMutation !== 'none') {
             if (
                 this._isSysPath(target) ||
-                (target.nodeType === ParseNodeType.Index && this._isSysPath(target.d.leftExpr))
+                (target.nodeType === ParseNodeType.Index && this._isSysPath(target.d.leftExpr)) ||
+                this._isPythonPathEnvSubscript(target)
             ) {
                 this._reportSysPath(target);
             }
+        }
+
+        if (!this._checkDomainRules) {
+            return true;
         }
 
         if (this._rules.reportTupleRecord !== 'none') {
@@ -527,7 +659,10 @@ export class PyrighterChecker extends ParseTreeWalker {
 
     override visitAugmentedAssignment(node: AugmentedAssignmentNode): boolean {
         this._markMutationTargets(node.d.leftExpr);
-        if (this._rules.reportSysPathMutation !== 'none' && this._isSysPath(node.d.leftExpr)) {
+        if (
+            this._rules.reportSysPathMutation !== 'none' &&
+            (this._isSysPath(node.d.leftExpr) || this._isPythonPathEnvSubscript(node.d.leftExpr))
+        ) {
             this._reportSysPath(node.d.leftExpr);
         }
         return true;
@@ -536,11 +671,17 @@ export class PyrighterChecker extends ParseTreeWalker {
     override visitDel(node: DelNode): boolean {
         for (const expr of node.d.targets) {
             this._markMutationTargets(expr);
+            if (this._rules.reportSysPathMutation !== 'none' && this._isPythonPathEnvSubscript(expr)) {
+                this._reportSysPath(expr);
+            }
         }
         return true;
     }
 
     override visitReturn(node: ReturnNode): boolean {
+        if (!this._checkDomainRules) {
+            return true;
+        }
         if (node.d.expr) {
             const func = ParseTreeUtils.getEnclosingFunction(node);
             const expectedType = func?.d.returnAnnotation
@@ -552,6 +693,9 @@ export class PyrighterChecker extends ParseTreeWalker {
     }
 
     override visitYield(node: YieldNode): boolean {
+        if (!this._checkDomainRules) {
+            return true;
+        }
         if (node.d.expr) {
             const func = ParseTreeUtils.getEnclosingFunction(node);
             const expectedType = func?.d.returnAnnotation
@@ -563,7 +707,7 @@ export class PyrighterChecker extends ParseTreeWalker {
     }
 
     override visitIndex(node: IndexNode): boolean {
-        if (this._rules.reportUntypedDictAccess === 'none') {
+        if (!this._checkDomainRules || this._rules.reportUntypedDictAccess === 'none') {
             return true;
         }
         if (node.d.items.length === 1 && !node.d.items[0].d.name) {
@@ -585,6 +729,21 @@ export class PyrighterChecker extends ParseTreeWalker {
     override visitCall(node: CallNode): boolean {
         if (this._rules.reportSysPathMutation !== 'none') {
             this._checkSysPathCall(node);
+        }
+        if (this._rules.reportSubprocessEncoding !== 'none') {
+            this._checkSubprocessEncodingCall(node);
+        }
+        if (this._rules.reportOsSystemCall !== 'none') {
+            this._checkOsSystemCall(node);
+        }
+        if (this._rules.reportSpaceJoinCliArgs !== 'none') {
+            this._checkSpaceJoinCliArgsCall(node);
+        }
+        if (this._isTestFile && this._rules.reportTestImportlibReload !== 'none') {
+            this._checkTestImportlibReloadCall(node);
+        }
+        if (!this._checkDomainRules) {
+            return true;
         }
         if (this._rules.reportStrEnum !== 'none') {
             const calleeFullName = this._calleeFullName(node.d.leftExpr);
@@ -622,8 +781,18 @@ export class PyrighterChecker extends ParseTreeWalker {
         return true;
     }
 
+    override visitTry(node: TryNode): boolean {
+        if (
+            this._rules.reportKeyboardInterruptHandling !== 'none' ||
+            this._rules.reportBroadExceptWithoutKeyboardInterrupt !== 'none'
+        ) {
+            this._checkTryKeyboardInterrupt(node);
+        }
+        return true;
+    }
+
     override visitMemberAccess(node: MemberAccessNode): boolean {
-        if (this._rules.reportEnumValueLeakage === 'none' || this._inStringlyEdge()) {
+        if (!this._checkDomainRules || this._rules.reportEnumValueLeakage === 'none' || this._inStringlyEdge()) {
             return true;
         }
         const attr = node.d.member.d.value;
@@ -654,6 +823,9 @@ export class PyrighterChecker extends ParseTreeWalker {
     }
 
     override visitBinaryOperation(node: BinaryOperationNode): boolean {
+        if (!this._checkDomainRules) {
+            return true;
+        }
         const op = node.d.operator;
 
         // Slice B: `"k" in untyped_dict`
@@ -701,6 +873,7 @@ export class PyrighterChecker extends ParseTreeWalker {
 
     override visitMatch(node: MatchNode): boolean {
         if (
+            !this._checkDomainRules ||
             (this._rules.reportStringlyTyped === 'none' && this._rules.reportStrEnum === 'none') ||
             this._inStringlyEdge()
         ) {
@@ -843,6 +1016,33 @@ export class PyrighterChecker extends ParseTreeWalker {
         }
         if (this._calleeFullName(callee) === 'site.addsitedir') {
             this._reportSysPath(node);
+            return;
+        }
+        if (callee.nodeType === ParseNodeType.MemberAccess && this._isOsEnviron(callee.d.leftExpr)) {
+            const method = callee.d.member.d.value;
+            if (method === 'setdefault' || method === 'pop') {
+                if (
+                    node.d.args.length > 0 &&
+                    !node.d.args[0].d.name &&
+                    getStringLiteral(node.d.args[0].d.valueExpr) === 'PYTHONPATH'
+                ) {
+                    this._reportSysPath(node);
+                }
+            } else if (method === 'update') {
+                const hasKwarg = node.d.args.some((a) => a.d.name?.d.value === 'PYTHONPATH');
+                const hasDictKey =
+                    node.d.args.length > 0 &&
+                    !node.d.args[0].d.name &&
+                    node.d.args[0].d.valueExpr.nodeType === ParseNodeType.Dictionary &&
+                    node.d.args[0].d.valueExpr.d.items.some(
+                        (it) =>
+                            it.nodeType === ParseNodeType.DictionaryKeyEntry &&
+                            getStringLiteral(it.d.keyExpr) === 'PYTHONPATH'
+                    );
+                if (hasKwarg || hasDictKey) {
+                    this._reportSysPath(node);
+                }
+            }
         }
     }
 
@@ -851,11 +1051,579 @@ export class PyrighterChecker extends ParseTreeWalker {
             return false;
         }
         const leftType = this._evaluator.getType(node.d.leftExpr);
-        return leftType !== undefined && isModule(leftType) && leftType.priv.moduleName === 'sys';
+        if (leftType !== undefined && isModule(leftType)) {
+            return leftType.priv.moduleName === 'sys';
+        }
+        return node.d.leftExpr.nodeType === ParseNodeType.Name && this._sysModuleAliases.has(node.d.leftExpr.d.value);
+    }
+
+    private _isOsEnviron(node: ExpressionNode): boolean {
+        if (node.nodeType === ParseNodeType.MemberAccess && node.d.member.d.value === 'environ') {
+            const leftType = this._evaluator.getType(node.d.leftExpr);
+            if (leftType !== undefined && isModule(leftType)) {
+                return leftType.priv.moduleName === 'os';
+            }
+            if (node.d.leftExpr.nodeType === ParseNodeType.Name && this._osModuleAliases.has(node.d.leftExpr.d.value)) {
+                return true;
+            }
+        }
+        if (node.nodeType === ParseNodeType.Name && this._osEnvironAliases.has(node.d.value)) {
+            return true;
+        }
+        const exprType = this._evaluator.getType(node);
+        return (
+            exprType !== undefined &&
+            isClassInstance(exprType) &&
+            (exprType.shared.fullName === 'os._Environ' || exprType.shared.name === '_Environ')
+        );
+    }
+
+    private _isPythonPathEnvSubscript(node: ExpressionNode): boolean {
+        if (node.nodeType !== ParseNodeType.Index) {
+            return false;
+        }
+        if (node.d.items.length !== 1 || node.d.items[0].d.name) {
+            return false;
+        }
+        return getStringLiteral(node.d.items[0].d.valueExpr) === 'PYTHONPATH' && this._isOsEnviron(node.d.leftExpr);
     }
 
     private _reportSysPath(node: ExpressionNode) {
         this._evaluator.addDiagnostic(DiagnosticRule.reportSysPathMutation, LocMessage.reportSysPathMutation(), node);
+    }
+
+    // ---------------------------------------------------------------- #19: reportKeyboardInterruptHandling
+
+    private _checkTryKeyboardInterrupt(node: TryNode) {
+        const checkKbi = this._rules.reportKeyboardInterruptHandling !== 'none';
+        const checkBroad = this._rules.reportBroadExceptWithoutKeyboardInterrupt !== 'none';
+        const requireInterruptMain = this._options.requireInterruptMainOnKeyboardInterrupt;
+
+        const classified = node.d.exceptClauses.map((clause) => ({
+            clause,
+            info: this._classifyExceptClause(clause),
+        }));
+        const anyKbiHandler = classified.some((c) => c.info.catchesKbi);
+
+        let seenPrecedingKbiHandler = false;
+        for (const { clause, info } of classified) {
+            const reportTarget: ParseNode = clause.d.typeExpr ?? clause;
+
+            if (info.catchesKbi) {
+                if (checkKbi && !this._suiteHandlesKbi(clause.d.exceptSuite, requireInterruptMain, new Set())) {
+                    this._evaluator.addDiagnostic(
+                        DiagnosticRule.reportKeyboardInterruptHandling,
+                        requireInterruptMain
+                            ? LocMessage.reportKeyboardInterruptRequireInterruptMain()
+                            : LocMessage.reportKeyboardInterruptSwallow(),
+                        reportTarget
+                    );
+                }
+                seenPrecedingKbiHandler = true;
+                continue;
+            }
+
+            if (info.isBare || info.catchesBaseException) {
+                if (checkKbi && !seenPrecedingKbiHandler) {
+                    const handlesDirectly = this._suiteHandlesKbi(
+                        clause.d.exceptSuite,
+                        requireInterruptMain,
+                        new Set()
+                    );
+                    const handlesViaDispatch =
+                        !handlesDirectly && this._dispatchesKeyboardInterrupt(clause, requireInterruptMain);
+                    if (!handlesDirectly && !handlesViaDispatch) {
+                        this._evaluator.addDiagnostic(
+                            DiagnosticRule.reportKeyboardInterruptHandling,
+                            LocMessage.reportKeyboardInterruptBroadSwallow().format({
+                                clause: info.isBare ? 'except:' : 'except BaseException:',
+                            }),
+                            reportTarget
+                        );
+                    }
+                }
+                continue;
+            }
+
+            if (info.catchesException && checkBroad && !anyKbiHandler) {
+                if (!this._dispatchesKeyboardInterrupt(clause, requireInterruptMain)) {
+                    this._evaluator.addDiagnostic(
+                        DiagnosticRule.reportBroadExceptWithoutKeyboardInterrupt,
+                        LocMessage.reportBroadExceptWithoutKeyboardInterrupt(),
+                        reportTarget
+                    );
+                }
+            }
+        }
+
+        // KBI003: misplaced KBI handler helper called in try body or non-KBI except handler
+        if (checkKbi && !this._inKbiHelperDefinition()) {
+            this._reportMisplacedKbiHelpers(node.d.trySuite, /* allowInIsInstanceDispatch */ false);
+            for (const { clause, info } of classified) {
+                if (info.catchesKbi) {
+                    continue;
+                }
+                this._reportMisplacedKbiHelpers(
+                    clause.d.exceptSuite,
+                    /* allowInIsInstanceDispatch */ info.isBare || info.catchesBaseException || info.catchesException
+                );
+            }
+        }
+    }
+
+    private _classifyExceptClause(clause: ExceptNode): {
+        isBare: boolean;
+        catchesKbi: boolean;
+        catchesBaseException: boolean;
+        catchesException: boolean;
+    } {
+        const typeExpr = clause.d.typeExpr;
+        if (!typeExpr) {
+            return { isBare: true, catchesKbi: false, catchesBaseException: false, catchesException: false };
+        }
+        const items = typeExpr.nodeType === ParseNodeType.Tuple ? typeExpr.d.items : [typeExpr];
+        let catchesKbi = false;
+        let catchesBaseException = false;
+        let catchesException = false;
+
+        for (const expr of items) {
+            const name =
+                expr.nodeType === ParseNodeType.Name
+                    ? expr.d.value
+                    : expr.nodeType === ParseNodeType.MemberAccess
+                    ? expr.d.member.d.value
+                    : undefined;
+            const exprType = this._evaluator.getType(expr);
+            const fullName = exprType && isInstantiableClass(exprType) ? exprType.shared.fullName : undefined;
+
+            if (
+                name === 'KeyboardInterrupt' ||
+                fullName === 'builtins.KeyboardInterrupt' ||
+                (exprType &&
+                    isInstantiableClass(exprType) &&
+                    exprType.shared.mro.some(
+                        (base) => isClass(base) && base.shared.fullName === 'builtins.KeyboardInterrupt'
+                    ))
+            ) {
+                catchesKbi = true;
+            } else if (name === 'BaseException' || fullName === 'builtins.BaseException') {
+                catchesBaseException = true;
+            } else if (name === 'Exception' || fullName === 'builtins.Exception') {
+                catchesException = true;
+            }
+        }
+
+        return { isBare: false, catchesKbi, catchesBaseException, catchesException };
+    }
+
+    private _inKbiHelperDefinition(): boolean {
+        return this._funcStack.some((fn) => this._misplacedKbiHelpers.has(fn.name) || KBI_HELPER_DEF_RE.test(fn.name));
+    }
+
+    private _suiteHandlesKbi(suite: ParseNode, requireInterruptMain: boolean, visitedFuncs: Set<number>): boolean {
+        let handled = false;
+        const checker = this;
+        const walker = new (class extends ParseTreeWalker {
+            override visitFunction(): boolean {
+                return false;
+            }
+            override visitClass(): boolean {
+                return false;
+            }
+            override visitLambda(): boolean {
+                return false;
+            }
+            override visitRaise(_node: RaiseNode): boolean {
+                if (!requireInterruptMain) {
+                    handled = true;
+                }
+                return false;
+            }
+            override visitCall(call: CallNode): boolean {
+                if (handled) {
+                    return false;
+                }
+                if (checker._isKbiPropagatingCall(call, requireInterruptMain, visitedFuncs)) {
+                    handled = true;
+                    return false;
+                }
+                return true;
+            }
+        })();
+        walker.walk(suite);
+        return handled;
+    }
+
+    private _isKbiPropagatingCall(call: CallNode, requireInterruptMain: boolean, visitedFuncs: Set<number>): boolean {
+        const fullName = this._calleeFullName(call.d.leftExpr);
+        if (fullName === '_thread.interrupt_main' || fullName === 'thread.interrupt_main') {
+            return true;
+        }
+        const callee = call.d.leftExpr;
+        if (callee.nodeType === ParseNodeType.MemberAccess) {
+            const attr = callee.d.member.d.value;
+            if (
+                attr === 'interrupt_main' &&
+                callee.d.leftExpr.nodeType === ParseNodeType.Name &&
+                (callee.d.leftExpr.d.value === '_thread' || callee.d.leftExpr.d.value === 'thread')
+            ) {
+                return true;
+            }
+            if (this._kbiHandlers.has(attr) || KBI_HANDLER_NAME_RE.test(attr)) {
+                return true;
+            }
+        } else if (callee.nodeType === ParseNodeType.Name) {
+            const name = callee.d.value;
+            if (this._kbiHandlers.has(name) || KBI_HANDLER_NAME_RE.test(name)) {
+                return true;
+            }
+        }
+
+        // First-party helper body verification: if calling a local/first-party function whose body
+        // calls _thread.interrupt_main() or re-raises, accept it automatically.
+        const calleeType = this._evaluator.getType(callee);
+        if (calleeType && isFunction(calleeType)) {
+            const decl = calleeType.shared.declaration;
+            if (decl && isFirstPartyUri(decl.uri) && decl.node.nodeType === ParseNodeType.Function) {
+                const fnNode = decl.node as FunctionNode;
+                if (!visitedFuncs.has(fnNode.id)) {
+                    visitedFuncs.add(fnNode.id);
+                    return this._suiteHandlesKbi(fnNode.d.suite, requireInterruptMain, visitedFuncs);
+                }
+            }
+        }
+        return false;
+    }
+
+    private _dispatchesKeyboardInterrupt(clause: ExceptNode, requireInterruptMain: boolean): boolean {
+        let dispatched = false;
+        const checker = this;
+        const walker = new (class extends ParseTreeWalker {
+            override visitFunction(): boolean {
+                return false;
+            }
+            override visitClass(): boolean {
+                return false;
+            }
+            override visitLambda(): boolean {
+                return false;
+            }
+            override visitIf(ifNode: IfNode): boolean {
+                if (dispatched) {
+                    return false;
+                }
+                if (
+                    checker._testChecksKeyboardInterrupt(ifNode.d.testExpr) &&
+                    checker._suiteHandlesKbi(ifNode.d.ifSuite, requireInterruptMain, new Set())
+                ) {
+                    dispatched = true;
+                    return false;
+                }
+                return true;
+            }
+        })();
+        walker.walk(clause.d.exceptSuite);
+        return dispatched;
+    }
+
+    private _testChecksKeyboardInterrupt(expr: ExpressionNode): boolean {
+        let found = false;
+        const walker = new (class extends ParseTreeWalker {
+            override visitCall(call: CallNode): boolean {
+                if (found) {
+                    return false;
+                }
+                if (
+                    call.d.leftExpr.nodeType === ParseNodeType.Name &&
+                    (call.d.leftExpr.d.value === 'isinstance' || call.d.leftExpr.d.value === 'issubclass') &&
+                    call.d.args.length >= 2
+                ) {
+                    const target = call.d.args[1].d.valueExpr;
+                    const items = target.nodeType === ParseNodeType.Tuple ? target.d.items : [target];
+                    for (const item of items) {
+                        if (
+                            (item.nodeType === ParseNodeType.Name && item.d.value === 'KeyboardInterrupt') ||
+                            (item.nodeType === ParseNodeType.MemberAccess &&
+                                item.d.member.d.value === 'KeyboardInterrupt')
+                        ) {
+                            found = true;
+                            return false;
+                        }
+                    }
+                }
+                return true;
+            }
+        })();
+        walker.walk(expr);
+        return found;
+    }
+
+    private _reportMisplacedKbiHelpers(suite: ParseNode, allowInIsInstanceDispatch: boolean) {
+        const checker = this;
+        const walker = new (class extends ParseTreeWalker {
+            override visitTry(): boolean {
+                // Skip nested try blocks (checked by their own visitTry) while continuing siblings
+                return false;
+            }
+            override visitFunction(): boolean {
+                return false;
+            }
+            override visitClass(): boolean {
+                return false;
+            }
+            override visitLambda(): boolean {
+                return false;
+            }
+            override visitIf(ifNode: IfNode): boolean {
+                if (allowInIsInstanceDispatch && checker._testChecksKeyboardInterrupt(ifNode.d.testExpr)) {
+                    if (ifNode.d.elseSuite) {
+                        this.walk(ifNode.d.elseSuite);
+                    }
+                    return false;
+                }
+                return true;
+            }
+            override visitCall(call: CallNode): boolean {
+                const name =
+                    call.d.leftExpr.nodeType === ParseNodeType.Name
+                        ? call.d.leftExpr.d.value
+                        : call.d.leftExpr.nodeType === ParseNodeType.MemberAccess
+                        ? call.d.leftExpr.d.member.d.value
+                        : undefined;
+                if (name && checker._misplacedKbiHelpers.has(name)) {
+                    checker._evaluator.addDiagnostic(
+                        DiagnosticRule.reportKeyboardInterruptHandling,
+                        LocMessage.reportKeyboardInterruptMisplacedHelper().format({ name }),
+                        call
+                    );
+                }
+                return true;
+            }
+        })();
+        walker.walk(suite);
+    }
+
+    // ---------------------------------------------------------------- #20: Subprocess, os.system, CLI join, test reload
+
+    private _checkSubprocessEncodingCall(node: CallNode) {
+        const hasUnpackedKwargs = node.d.args.some((a) => a.d.argCategory === ArgCategory.UnpackedDictionary);
+        if (hasUnpackedKwargs) {
+            return;
+        }
+        const hasEncoding = node.d.args.some((a) => a.d.name?.d.value === 'encoding');
+        if (hasEncoding) {
+            return;
+        }
+
+        const fullName = this._calleeFullName(node.d.leftExpr);
+        const syntacticSubprocess = this._syntacticSubprocessCallName(node.d.leftExpr);
+        const subprocessName = fullName && SUBPROCESS_TEXT_CALLS.has(fullName) ? fullName : syntacticSubprocess;
+
+        if (subprocessName) {
+            const isTextMode = node.d.args.some((a) => {
+                const kw = a.d.name?.d.value;
+                if (kw === 'text' || kw === 'universal_newlines') {
+                    return isBoolLiteral(a.d.valueExpr, true);
+                }
+                if (kw === 'errors') {
+                    return !isNoneLiteral(a.d.valueExpr);
+                }
+                return false;
+            });
+            if (isTextMode) {
+                this._evaluator.addDiagnostic(
+                    DiagnosticRule.reportSubprocessEncoding,
+                    LocMessage.reportSubprocessEncoding().format({ name: subprocessName }),
+                    node
+                );
+            }
+            return;
+        }
+
+        const runningProcessName = this._runningProcessCallName(node.d.leftExpr, fullName);
+        if (runningProcessName) {
+            const isExplicitBytes = node.d.args.some(
+                (a) => a.d.name?.d.value === 'text' && isBoolLiteral(a.d.valueExpr, false)
+            );
+            if (isExplicitBytes) {
+                return;
+            }
+            const captures = node.d.args.some((a) => {
+                const kw = a.d.name?.d.value;
+                if (kw === 'capture_output' || kw === 'capture') {
+                    return isBoolLiteral(a.d.valueExpr, true);
+                }
+                if (kw === 'stdout' || kw === 'stderr') {
+                    return isPipeExpr(a.d.valueExpr);
+                }
+                return false;
+            });
+            if (captures) {
+                this._evaluator.addDiagnostic(
+                    DiagnosticRule.reportSubprocessEncoding,
+                    LocMessage.reportSubprocessEncoding().format({ name: runningProcessName }),
+                    node
+                );
+            }
+        }
+    }
+
+    private _syntacticSubprocessCallName(callee: ExpressionNode): string | undefined {
+        if (
+            callee.nodeType === ParseNodeType.MemberAccess &&
+            callee.d.leftExpr.nodeType === ParseNodeType.Name &&
+            this._subprocessModuleAliases.has(callee.d.leftExpr.d.value)
+        ) {
+            const candidate = `subprocess.${callee.d.member.d.value}`;
+            if (SUBPROCESS_TEXT_CALLS.has(candidate)) {
+                return candidate;
+            }
+        }
+        if (callee.nodeType === ParseNodeType.Name) {
+            return this._subprocessCallAliases.get(callee.d.value);
+        }
+        return undefined;
+    }
+
+    private _runningProcessCallName(callee: ExpressionNode, fullName: string | undefined): string | undefined {
+        if (callee.nodeType === ParseNodeType.Name && callee.d.value === 'RunningProcess') {
+            return 'RunningProcess';
+        }
+        if (
+            callee.nodeType === ParseNodeType.MemberAccess &&
+            callee.d.member.d.value === 'run' &&
+            callee.d.leftExpr.nodeType === ParseNodeType.Name &&
+            callee.d.leftExpr.d.value === 'RunningProcess'
+        ) {
+            return 'RunningProcess.run';
+        }
+        if (fullName) {
+            if (fullName === 'RunningProcess' || fullName.endsWith('.RunningProcess')) {
+                return 'RunningProcess';
+            }
+            if (fullName.endsWith('.RunningProcess.run')) {
+                return 'RunningProcess.run';
+            }
+        }
+        return undefined;
+    }
+
+    private _checkOsSystemCall(node: CallNode) {
+        const fullName = this._calleeFullName(node.d.leftExpr);
+        let display: string | undefined;
+        if (fullName && OS_SYSTEM_CALLS.has(fullName)) {
+            display = fullName.endsWith('.popen') ? 'os.popen' : 'os.system';
+        } else {
+            const callee = node.d.leftExpr;
+            if (
+                callee.nodeType === ParseNodeType.MemberAccess &&
+                callee.d.leftExpr.nodeType === ParseNodeType.Name &&
+                this._osModuleAliases.has(callee.d.leftExpr.d.value) &&
+                (callee.d.member.d.value === 'system' || callee.d.member.d.value === 'popen')
+            ) {
+                display = `os.${callee.d.member.d.value}`;
+            } else if (callee.nodeType === ParseNodeType.Name) {
+                display = this._osSystemAliases.get(callee.d.value);
+            }
+        }
+        if (display) {
+            this._evaluator.addDiagnostic(
+                DiagnosticRule.reportOsSystemCall,
+                LocMessage.reportOsSystemCall().format({ name: display }),
+                node
+            );
+        }
+    }
+
+    private _checkSpaceJoinCliArgsCall(node: CallNode) {
+        const callee = node.d.leftExpr;
+        if (
+            callee.nodeType !== ParseNodeType.MemberAccess ||
+            callee.d.member.d.value !== 'join' ||
+            getStringLiteral(callee.d.leftExpr) !== ' '
+        ) {
+            return;
+        }
+        if (
+            node.d.args.length !== 1 ||
+            node.d.args[0].d.name !== undefined ||
+            node.d.args[0].d.argCategory !== ArgCategory.Simple
+        ) {
+            return;
+        }
+        const argExpr = node.d.args[0].d.valueExpr;
+        const varName = extractCliArgVarName(argExpr);
+        if (!varName || !CLI_ARG_NAME_RE.test(varName)) {
+            return;
+        }
+        const argType = this._evaluator.getType(argExpr);
+        if (argType && !isPossibleStringSequence(argType)) {
+            return;
+        }
+        this._evaluator.addDiagnostic(
+            DiagnosticRule.reportSpaceJoinCliArgs,
+            LocMessage.reportSpaceJoinCliArgs().format({ name: ParseTreeUtils.printExpression(argExpr) }),
+            node
+        );
+    }
+
+    private _checkTestImportlibReloadCall(node: CallNode) {
+        const fullName = this._calleeFullName(node.d.leftExpr);
+        let isReload = fullName === 'importlib.reload';
+        if (!isReload) {
+            const callee = node.d.leftExpr;
+            if (
+                callee.nodeType === ParseNodeType.MemberAccess &&
+                callee.d.member.d.value === 'reload' &&
+                callee.d.leftExpr.nodeType === ParseNodeType.Name &&
+                this._importlibModuleAliases.has(callee.d.leftExpr.d.value)
+            ) {
+                isReload = true;
+            } else if (callee.nodeType === ParseNodeType.Name && this._importlibReloadAliases.has(callee.d.value)) {
+                isReload = true;
+            }
+        }
+        if (isReload) {
+            this._evaluator.addDiagnostic(
+                DiagnosticRule.reportTestImportlibReload,
+                LocMessage.reportTestImportlibReload(),
+                node
+            );
+        }
+    }
+
+    private _checkFileLength() {
+        const ruleLevel = this._rules.reportFileTooLong;
+        if (ruleLevel === 'none') {
+            return;
+        }
+        const sourceText = this._fileInfo.sourceText ?? '';
+        if (sourceText.length === 0) {
+            return;
+        }
+        const lineCount = sourceText.endsWith('\n') ? this._lines.length - 1 : this._lines.length;
+        const warnLimit = this._options.fileMaxLinesWarn;
+        const errorLimit = this._options.fileMaxLinesError;
+
+        let effectiveLevel: DiagnosticLevel | undefined;
+        let limit = 0;
+        if (errorLimit > 0 && lineCount > errorLimit) {
+            effectiveLevel = ruleLevel;
+            limit = errorLimit;
+        } else if (warnLimit > 0 && lineCount > warnLimit) {
+            effectiveLevel = ruleLevel === 'information' || ruleLevel === 'hint' ? ruleLevel : 'warning';
+            limit = warnLimit;
+        } else {
+            return;
+        }
+
+        const firstLineLen = Math.min(sourceText.length, Math.max(1, (this._lines[0] ?? '').length));
+        const diag = this._fileInfo.diagnosticSink.addDiagnosticWithTextRange(
+            effectiveLevel,
+            LocMessage.reportFileTooLong().format({ lines: lineCount, limit }),
+            { start: 0, length: firstLineLen }
+        );
+        diag?.setRule(DiagnosticRule.reportFileTooLong);
     }
 
     // ---------------------------------------------------------------- Slice B & C: Dict bags, access, deserializers
@@ -1720,6 +2488,10 @@ function isHeteroOrNestedDict(type: Type, seen: Set<Type>): boolean {
         const args = type.priv.typeArgs ?? [];
         if (args.length >= 2) {
             const [k, v] = args;
+            const kParts = unwrapOptionalParts(k);
+            if (kParts.length >= 3) {
+                return true;
+            }
             const vParts = unwrapOptionalParts(v);
             if (isStrClass(k) && vParts.length >= 2) {
                 const allTypedRecords = vParts.every(
@@ -2009,4 +2781,62 @@ function collectPatternStrings(pattern: PatternAtomNode | ParseNode, out: string
     } else if (pattern.nodeType === ParseNodeType.PatternAs) {
         pattern.d.orPatterns.forEach((sub) => collectPatternStrings(sub, out));
     }
+}
+
+function isBoolLiteral(node: ExpressionNode, expected: boolean): boolean {
+    return (
+        node.nodeType === ParseNodeType.Constant &&
+        node.d.constType === (expected ? KeywordType.True : KeywordType.False)
+    );
+}
+
+function isNoneLiteral(node: ExpressionNode): boolean {
+    return node.nodeType === ParseNodeType.Constant && node.d.constType === KeywordType.None;
+}
+
+function isPipeExpr(node: ExpressionNode): boolean {
+    if (node.nodeType === ParseNodeType.Name) {
+        return node.d.value === 'PIPE';
+    }
+    if (node.nodeType === ParseNodeType.MemberAccess) {
+        return node.d.member.d.value === 'PIPE';
+    }
+    return false;
+}
+
+function extractCliArgVarName(node: ExpressionNode): string | undefined {
+    if (node.nodeType === ParseNodeType.Name) {
+        return node.d.value;
+    }
+    if (node.nodeType === ParseNodeType.MemberAccess) {
+        return node.d.member.d.value;
+    }
+    if (node.nodeType === ParseNodeType.Index) {
+        return extractCliArgVarName(node.d.leftExpr);
+    }
+    return undefined;
+}
+
+function isPossibleStringSequence(type: Type): boolean {
+    if (isAnyOrUnknown(type)) {
+        return true;
+    }
+    if (isUnion(type)) {
+        return type.priv.subtypes.some((s) => isPossibleStringSequence(s));
+    }
+    if (!isClassInstance(type)) {
+        return false;
+    }
+    // Reject bare scalars (str, bytes, int, float, bool)
+    if (ClassType.isBuiltIn(type, ['str', 'bytes', 'int', 'float', 'bool', 'NoneType'])) {
+        return false;
+    }
+    if (isTupleClass(type) && type.priv.tupleTypeArgs) {
+        return type.priv.tupleTypeArgs.every((arg) => isAnyOrUnknown(arg.type) || isStrClass(arg.type));
+    }
+    const typeArgs = type.priv.typeArgs;
+    if (typeArgs && typeArgs.length === 1) {
+        return isAnyOrUnknown(typeArgs[0]) || isStrClass(typeArgs[0]);
+    }
+    return true;
 }

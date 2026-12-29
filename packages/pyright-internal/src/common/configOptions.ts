@@ -450,6 +450,13 @@ export interface DiagnosticRuleSet {
     reportTypeIgnoreComment: DiagnosticLevel;
     reportPyrightIgnoreComment: DiagnosticLevel;
     reportUntypedObjectSignature: DiagnosticLevel;
+    reportKeyboardInterruptHandling: DiagnosticLevel;
+    reportBroadExceptWithoutKeyboardInterrupt: DiagnosticLevel;
+    reportSubprocessEncoding: DiagnosticLevel;
+    reportOsSystemCall: DiagnosticLevel;
+    reportSpaceJoinCliArgs: DiagnosticLevel;
+    reportTestImportlibReload: DiagnosticLevel;
+    reportFileTooLong: DiagnosticLevel;
     allowedUntypedLibraries: string[];
 }
 
@@ -461,6 +468,10 @@ export interface PyrighterOptions {
     serializerFunctionPatterns: string[];
     edgeHelperModules: string[];
     extraDeserializers: string[];
+    keyboardInterruptHandlers: string[];
+    requireInterruptMainOnKeyboardInterrupt: boolean;
+    fileMaxLinesWarn: number;
+    fileMaxLinesError: number;
     requireEdgeReason: boolean;
     checkTests: boolean;
 }
@@ -471,6 +482,10 @@ export const defaultPyrighterOptions = (): PyrighterOptions => ({
     serializerFunctionPatterns: ['^(to_wire|to_json|to_dict|as_dict|.*_report|build_.*_report)$'],
     edgeHelperModules: [],
     extraDeserializers: [],
+    keyboardInterruptHandlers: [],
+    requireInterruptMainOnKeyboardInterrupt: false,
+    fileMaxLinesWarn: 1500,
+    fileMaxLinesError: 2000,
     requireEdgeReason: false,
     checkTests: false,
 });
@@ -489,6 +504,12 @@ export const pyrighterAntiHazardRules: readonly DiagnosticRule[] = [
     DiagnosticRule.reportUntypedDeserializer,
     DiagnosticRule.reportEdgeBagReturn,
     DiagnosticRule.reportTypeIgnoreComment,
+    DiagnosticRule.reportKeyboardInterruptHandling,
+    DiagnosticRule.reportSubprocessEncoding,
+    DiagnosticRule.reportOsSystemCall,
+    DiagnosticRule.reportSpaceJoinCliArgs,
+    DiagnosticRule.reportTestImportlibReload,
+    DiagnosticRule.reportFileTooLong,
 ];
 
 export function cloneDiagnosticRuleSet(diagSettings: DiagnosticRuleSet): DiagnosticRuleSet {
@@ -637,6 +658,13 @@ export function getDiagLevelDiagnosticRules() {
         DiagnosticRule.reportTypeIgnoreComment,
         DiagnosticRule.reportPyrightIgnoreComment,
         DiagnosticRule.reportUntypedObjectSignature,
+        DiagnosticRule.reportKeyboardInterruptHandling,
+        DiagnosticRule.reportBroadExceptWithoutKeyboardInterrupt,
+        DiagnosticRule.reportSubprocessEncoding,
+        DiagnosticRule.reportOsSystemCall,
+        DiagnosticRule.reportSpaceJoinCliArgs,
+        DiagnosticRule.reportTestImportlibReload,
+        DiagnosticRule.reportFileTooLong,
     ];
 }
 
@@ -791,6 +819,13 @@ export function getOffDiagnosticRuleSet(): DiagnosticRuleSet {
         reportTypeIgnoreComment: 'none',
         reportPyrightIgnoreComment: 'none',
         reportUntypedObjectSignature: 'none',
+        reportKeyboardInterruptHandling: 'none',
+        reportBroadExceptWithoutKeyboardInterrupt: 'none',
+        reportSubprocessEncoding: 'none',
+        reportOsSystemCall: 'none',
+        reportSpaceJoinCliArgs: 'none',
+        reportTestImportlibReload: 'none',
+        reportFileTooLong: 'none',
         allowedUntypedLibraries: [],
     };
 
@@ -926,6 +961,13 @@ export function getBasicDiagnosticRuleSet(): DiagnosticRuleSet {
         reportTypeIgnoreComment: 'none',
         reportPyrightIgnoreComment: 'none',
         reportUntypedObjectSignature: 'none',
+        reportKeyboardInterruptHandling: 'none',
+        reportBroadExceptWithoutKeyboardInterrupt: 'none',
+        reportSubprocessEncoding: 'none',
+        reportOsSystemCall: 'none',
+        reportSpaceJoinCliArgs: 'none',
+        reportTestImportlibReload: 'none',
+        reportFileTooLong: 'none',
         reportEmptyAbstractUsage: 'none',
         allowedUntypedLibraries: [],
     };
@@ -1062,6 +1104,13 @@ export function getStandardDiagnosticRuleSet(): DiagnosticRuleSet {
         reportTypeIgnoreComment: 'none',
         reportPyrightIgnoreComment: 'none',
         reportUntypedObjectSignature: 'none',
+        reportKeyboardInterruptHandling: 'none',
+        reportBroadExceptWithoutKeyboardInterrupt: 'none',
+        reportSubprocessEncoding: 'none',
+        reportOsSystemCall: 'none',
+        reportSpaceJoinCliArgs: 'none',
+        reportTestImportlibReload: 'none',
+        reportFileTooLong: 'none',
         reportEmptyAbstractUsage: 'none',
         allowedUntypedLibraries: [],
     };
@@ -1197,6 +1246,13 @@ export const getRecommendedDiagnosticRuleSet = (): DiagnosticRuleSet => ({
     reportTypeIgnoreComment: 'none',
     reportPyrightIgnoreComment: 'none',
     reportUntypedObjectSignature: 'none',
+    reportKeyboardInterruptHandling: 'none',
+    reportBroadExceptWithoutKeyboardInterrupt: 'none',
+    reportSubprocessEncoding: 'none',
+    reportOsSystemCall: 'none',
+    reportSpaceJoinCliArgs: 'none',
+    reportTestImportlibReload: 'none',
+    reportFileTooLong: 'none',
     reportEmptyAbstractUsage: 'warning',
     allowedUntypedLibraries: [],
 });
@@ -1329,6 +1385,13 @@ export const getAllDiagnosticRuleSet = (): DiagnosticRuleSet => ({
     reportTypeIgnoreComment: 'none',
     reportPyrightIgnoreComment: 'none',
     reportUntypedObjectSignature: 'none',
+    reportKeyboardInterruptHandling: 'none',
+    reportBroadExceptWithoutKeyboardInterrupt: 'none',
+    reportSubprocessEncoding: 'none',
+    reportOsSystemCall: 'none',
+    reportSpaceJoinCliArgs: 'none',
+    reportTestImportlibReload: 'none',
+    reportFileTooLong: 'none',
     reportEmptyAbstractUsage: 'error',
     allowedUntypedLibraries: [],
 });
@@ -1462,6 +1525,13 @@ export function getStrictDiagnosticRuleSet(): DiagnosticRuleSet {
         reportTypeIgnoreComment: 'none',
         reportPyrightIgnoreComment: 'none',
         reportUntypedObjectSignature: 'none',
+        reportKeyboardInterruptHandling: 'none',
+        reportBroadExceptWithoutKeyboardInterrupt: 'none',
+        reportSubprocessEncoding: 'none',
+        reportOsSystemCall: 'none',
+        reportSpaceJoinCliArgs: 'none',
+        reportTestImportlibReload: 'none',
+        reportFileTooLong: 'none',
         reportEmptyAbstractUsage: 'none',
         allowedUntypedLibraries: [],
     };
@@ -1474,7 +1544,8 @@ export const allDiagnosticCategories = ['none', 'hint', 'information', 'warning'
 /**
  * pyrighter's default mode: everything in "recommended", with soundness proof rules promoted to error,
  * plus all pyrighter anti-hazard rules as errors.
- * the pyrighter rules are off in every upstream mode so existing basedpyright configs behave the same.
+ * the pyrighter rules are off in every upstream mode when queried directly via getDiagnosticRuleSet,
+ * while initializeFromJson enforces pyrighterAntiHazardRules opt-out-only across all config files.
  */
 export const getPyrighterDiagnosticRuleSet = (): DiagnosticRuleSet => ({
     ...getRecommendedDiagnosticRuleSet(),
@@ -1501,6 +1572,13 @@ export const getPyrighterDiagnosticRuleSet = (): DiagnosticRuleSet => ({
     reportTypeIgnoreComment: 'error',
     reportPyrightIgnoreComment: 'none',
     reportUntypedObjectSignature: 'none',
+    reportKeyboardInterruptHandling: 'error',
+    reportBroadExceptWithoutKeyboardInterrupt: 'none',
+    reportSubprocessEncoding: 'error',
+    reportOsSystemCall: 'error',
+    reportSpaceJoinCliArgs: 'error',
+    reportTestImportlibReload: 'error',
+    reportFileTooLong: 'error',
 });
 
 export const allTypeCheckingModes = ['off', 'basic', 'standard', 'strict', 'recommended', 'all', 'pyrighter'] as const;
@@ -1710,6 +1788,9 @@ export class ConfigOptions {
     // pyrighter: configurable anti-hazard options
     pyrighterOptions: PyrighterOptions = defaultPyrighterOptions();
 
+    // pyrighter: tracks whether an earlier config in an `extends` chain explicitly set `pyrighterRules`
+    private _explicitPyrighterRules = false;
+
     // https://github.com/microsoft/TypeScript/issues/3841
     declare ['constructor']: typeof ConfigOptions;
 
@@ -1813,6 +1894,7 @@ export class ConfigOptions {
 
     // Initialize the structure from a JSON object.
     initializeFromJson(configObj: any, configDirUri: Uri, serviceProvider: ServiceProvider, host: Host) {
+        const wasInitializedFromJson = this.initializedFromJson;
         this.initializedFromJson = true;
         const console = serviceProvider.tryGet(ServiceKeys.console) ?? new NullConsole();
 
@@ -1855,17 +1937,23 @@ export class ConfigOptions {
             this.strictWorkflowDsl = false;
         }
 
-        // pyrighter: composable anti-hazard rule activation (default 'error' under [tool.pyrighter]
-        // unless typeCheckingMode='off' or explicitly overridden by pyrighterRules / per-rule settings).
+        // pyrighter (#18): opt-out-only anti-hazard rule activation across ALL config sources
+        // (pyproject.toml [tool.pyrighter]/[tool.basedpyright]/[tool.pyright] and pyrightconfig.json)
+        // whenever typeCheckingMode !== 'off', unless explicitly overridden by pyrighterRules or per-rule settings.
         let pyrighterRulesLevel: DiagnosticLevel | undefined;
         if (configObj.pyrighterRules !== undefined) {
+            this._explicitPyrighterRules = true;
             pyrighterRulesLevel = this._convertDiagnosticLevel(
                 configObj.pyrighterRules,
                 'pyrighterRules',
                 'none',
                 console
             );
-        } else if ((configObj as any)[PYRIGHTER_TOML_SECTION] && this.effectiveTypeCheckingMode !== 'off') {
+        } else if (
+            (!wasInitializedFromJson || configObj.typeCheckingMode !== undefined) &&
+            !this._explicitPyrighterRules &&
+            this.effectiveTypeCheckingMode !== 'off'
+        ) {
             pyrighterRulesLevel = 'error';
         }
 
@@ -2161,12 +2249,33 @@ export class ConfigOptions {
                 this.pyrighterOptions = { ...this.pyrighterOptions, checkTests: configObj.checkTests };
             }
         }
+        if (configObj.requireInterruptMainOnKeyboardInterrupt !== undefined) {
+            if (typeof configObj.requireInterruptMainOnKeyboardInterrupt !== 'boolean') {
+                console.error(`Config "requireInterruptMainOnKeyboardInterrupt" field must be true or false.`);
+            } else {
+                this.pyrighterOptions = {
+                    ...this.pyrighterOptions,
+                    requireInterruptMainOnKeyboardInterrupt: configObj.requireInterruptMainOnKeyboardInterrupt,
+                };
+            }
+        }
+        for (const numKey of ['fileMaxLinesWarn', 'fileMaxLinesError'] as const) {
+            const rawNum = configObj[numKey];
+            if (rawNum !== undefined) {
+                if (typeof rawNum !== 'number' || !Number.isInteger(rawNum) || rawNum < 0) {
+                    console.error(`Config "${numKey}" field must be a non-negative integer.`);
+                } else {
+                    this.pyrighterOptions = { ...this.pyrighterOptions, [numKey]: rawNum };
+                }
+            }
+        }
         for (const listKey of [
             'exemptEnumValueLeakage',
             'edgeFunctionPatterns',
             'serializerFunctionPatterns',
             'edgeHelperModules',
             'extraDeserializers',
+            'keyboardInterruptHandlers',
         ] as const) {
             const rawList = configObj[listKey];
             if (rawList !== undefined) {
