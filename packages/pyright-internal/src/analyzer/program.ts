@@ -628,7 +628,9 @@ export class Program {
         }
     }
 
-    markFilesDirty(fileUris: Uri[], evenIfContentsAreSame: boolean) {
+    // Return whether the caller needs to schedule another analysis pass.
+    markFilesDirty(fileUris: Uri[], evenIfContentsAreSame: boolean): boolean {
+        let invalidatedAll = false;
         const markDirtySet = new Set<string>();
         fileUris.forEach((fileUri) => {
             const sourceFileInfo = this.getSourceFileInfo(fileUri);
@@ -638,6 +640,7 @@ export class Program {
                 // Handle builtins and __builtins__ specially. They are implicitly
                 // included by all source files.
                 if (fileName === 'builtins.pyi' || fileName === '__builtins__.pyi') {
+                    invalidatedAll = true;
                     this.markAllFilesDirty(evenIfContentsAreSame);
                     return;
                 }
@@ -666,6 +669,7 @@ export class Program {
         if (markDirtySet.size > 0) {
             this._createNewEvaluator();
         }
+        return invalidatedAll || markDirtySet.size > 0;
     }
 
     writeBaseline = (

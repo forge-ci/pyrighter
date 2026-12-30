@@ -15,10 +15,20 @@ const _isMacintosh = process.platform === 'darwin';
 const _isLinux = process.platform === 'linux';
 
 export class ChokidarFileWatcherProvider implements FileWatcherProvider {
-    constructor(private _console?: ConsoleInterface) {}
+    constructor(private _console?: ConsoleInterface, private _cliWatch = false) {}
 
     createFileWatcher(paths: string[], listener: FileWatcherEventHandler): FileWatcher {
-        return this._createFileSystemWatcher(paths).on('all', listener);
+        const watcher = this._createFileSystemWatcher(paths).on('all', listener);
+        if (!this._cliWatch) {
+            return watcher;
+        }
+        // Chokidar suppresses initial events. The first source scan must run
+        // after its baseline is ready or a write during startup can be missed.
+        const ready = new Promise<void>((resolve) => {
+            watcher.once('ready', resolve);
+            watcher.once('error', () => resolve());
+        });
+        return { ready, close: () => void watcher.close() };
     }
 
     private _createFileSystemWatcher(paths: string[]): chokidar.FSWatcher {
@@ -33,8 +43,8 @@ export class ChokidarFileWatcherProvider implements FileWatcherProvider {
             disableGlobbing: true, // fix https://github.com/Microsoft/vscode/issues/4586
             awaitWriteFinish: {
                 // this will make sure we re-scan files once file changes are written to disk
-                stabilityThreshold: 1000,
-                pollInterval: 1000,
+                stabilityThreshold: this._cliWatch ? 100 : 1000,
+                pollInterval: this._cliWatch ? 50 : 1000,
             },
         };
 

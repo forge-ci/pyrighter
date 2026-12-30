@@ -94,6 +94,11 @@ export interface LibraryReanalysisTimeProvider {
 }
 
 export interface AnalyzerServiceOptions {
+    watchSourceEdits?: (
+        roots: string[],
+        onBatch: (paths: string[]) => void,
+        output: NoErrorConsole
+    ) => FileWatcher | undefined;
     console?: ConsoleInterface;
     hostFactory?: HostFactory;
     importResolverFactory?: ImportResolverFactory;
@@ -136,6 +141,8 @@ export class AnalyzerService {
     private _instanceName: string;
     private _executionRootUri: Uri;
     private _sourceFileWatcher: FileWatcher | undefined;
+    private _editWatcher: FileWatcher | undefined;
+    private _waitingForSourceWatcher = false;
     private readonly _sourceFileWatcherSymlinkDirectories = new UriMap<true>();
     private _reloadConfigTimer: any;
     private _libraryReanalysisTimer: any;
@@ -629,6 +636,9 @@ export class AnalyzerService {
             this._requireTrackedFileUpdate = true;
         }
 
+        if (this._waitingForSourceWatcher) {
+            return;
+        }
         this._backgroundAnalysisCancellationSource?.cancel();
 
         // Remove any existing analysis timer.
@@ -1478,6 +1488,9 @@ export class AnalyzerService {
     }
 
     private _removeSourceFileWatchers() {
+        this._waitingForSourceWatcher = false;
+        this._editWatcher?.close();
+        this._editWatcher = undefined;
         if (this._sourceFileWatcher) {
             this._sourceFileWatcher.close();
             this._sourceFileWatcher = undefined;
@@ -1501,7 +1514,8 @@ export class AnalyzerService {
                     this._console.info(`Adding fs watcher for directories:\n ${fileList.join('\n')}`);
                 }
 
-                const isIgnored = ignoredWatchEventFunction(fileList.map((f) => f.getFilePath()));
+                const roots = fileList.map((f) => f.getFilePath());
+                const isIgnored = ignoredWatchEventFunction(roots);
                 this._sourceFileWatcher = this.fs.createFileSystemWatcher(fileList, (event, path) => {
                     if (!path) {
                         return;
@@ -1554,8 +1568,11 @@ export class AnalyzerService {
                     // then it can't affect the 'import resolution' result. All we need to do is reanalyze the related files
                     // (those that have a transitive dependency on this file).
                     if (eventInfo.isFile && eventInfo.event === 'change') {
-                        this._backgroundAnalysisProgram.markFilesDirty([uri], /* evenIfContentsAreSame */ false);
-                        this.scheduleReanalysis(/* requireTrackedFileUpdate */ false);
+                        const changed = this._backgroundAnalysisProgram.markFilesDirty([uri], false);
+                        // A native batch may already have handled this write.
+                        if (changed || !this.options.watchSourceEdits) {
+                            this.scheduleReanalysis(/* requireTrackedFileUpdate */ false);
+                        }
                         return;
                     }
 
@@ -1566,6 +1583,34 @@ export class AnalyzerService {
                     this.invalidateAndForceReanalysis(InvalidatedReason.SourceWatcherChanged);
                     this.scheduleReanalysis(/* requireTrackedFileUpdate */ true);
                 });
+                const watcher = this._sourceFileWatcher;
+                if (watcher.ready) {
+                    this._clearReanalysisTimer();
+                    this._waitingForSourceWatcher = true;
+                    void watcher.ready.then(() => {
+                        if (this._sourceFileWatcher === watcher) {
+                            this._waitingForSourceWatcher = false;
+                            this.scheduleReanalysis(false);
+                        }
+                    });
+                }
+                this._editWatcher = this.options.watchSourceEdits?.(
+                    roots,
+                    (paths) => {
+                        const edits = paths
+                            .filter((path) => !isIgnored(path))
+                            .map((path) => this.fs.realCasePath(Uri.file(path, this.serviceProvider)))
+                            .filter(
+                                (uri) =>
+                                    this._program.getSourceFileInfo(uri) &&
+                                    this._shouldHandleSourceFileWatchChanges(uri, true, 'change')
+                            );
+                        if (edits.length && this._backgroundAnalysisProgram.markFilesDirty(edits, false)) {
+                            this.scheduleReanalysis(false);
+                        }
+                    },
+                    this._console
+                );
             } catch {
                 (this._console as ConsoleInterface).error(
                     `Exception caught when installing fs watcher for:\n ${fileList
@@ -1583,8 +1628,13 @@ export class AnalyzerService {
             path: Uri,
             wasSymlinkedDirectory: boolean
         ): { event: FileWatcherEventType; isFile: boolean } | undefined {
-            // Due to the way we implemented file watcher, we will only get 2 events; 'add' and 'change'.
-            // Here, we will convert those 2 to 3 events. 'add', 'change' and 'unlink';
+            // Chokidar also forwards explicit directory and removal events.
+            // Re-stat removals to handle atomic saves that already replaced the path.
+            if (event === 'addDir') {
+                event = 'add';
+            } else if (event === 'unlink' || event === 'unlinkDir') {
+                event = 'change';
+            }
             const stats = tryStat(fs, path);
             if (event === 'add') {
                 if (!stats) {

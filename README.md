@@ -118,6 +118,30 @@ parallel type-checking by default**:
     also skips worker startup when the source totals less than 64 KiB. Passing `--threads` explicitly bypasses
     these size thresholds.
 
+## Incremental CLI checks
+
+Run `pyrighter --watch` to keep the import graph and parsed files in memory. Content edits update the changed modules
+and their dependents. File additions, removals and changes to `py.typed` trigger discovery and import resolution again.
+A fresh CLI invocation always performs a fresh check.
+
+For faster feedback, build the optional native watcher from a source checkout with Soldr installed.
+
+```sh
+git submodule update --init _vender/zccache
+(cd native/watch && soldr cargo install --locked --path .)
+pyrighter --watch --verbose
+```
+
+The CLI looks for `pyrighter-watch` in `~/.cargo/bin`. Set `PYRIGHTER_WATCH_BINARY` to a trusted absolute path for
+a custom installation or to an empty string to disable it. Look for `Native zccache source watcher ready` in verbose
+output. The Python and npm packages do not bundle this helper.
+
+The helper uses the Rust `zccache-watcher` library pinned at [zccache PR #2540](https://github.com/forge-ci/zccache/pull/2540)
+under `_vender/zccache` ([AGPL-3.0-only](https://github.com/forge-ci/zccache/blob/e29663ea0152a1e5bcf1190af00b170572ffb318/LICENSE)).
+It forwards batches of paths after 20 ms of quiet or 50 ms of continuous edits. The CLI verifies file contents before
+invalidating cached analysis. The standard watcher stays active for structural changes and takes over if the helper
+stops. No zccache daemon is needed.
+
 ## Forge CI policy & fleet transition
 
 `pyrighter` is the successor Python type checker for the `forge-ci` fleet:
