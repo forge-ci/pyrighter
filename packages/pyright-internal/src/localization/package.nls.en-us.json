@@ -1856,6 +1856,7 @@
         "reportStrEnum": "`{name}` subclasses `StrEnum` / `(str, Enum)`, which silently compares equal to raw `str` and defeats type proofs. Use a plain `enum.Enum` instead",
         "reportStrEnumComparison": "`{name}` (`StrEnum`) is compared against a raw string literal. Use a plain `enum.Enum` parsed at the edge instead",
         "reportUntypedDictAccess": "Untyped string-keyed dict {op} ({key}) outside a typed edge. Parse into a frozen `@dataclass` or concrete `TypedDict` at the edge instead",
+        "reportArgparseNamespace": "Raw `argparse.Namespace` has unchecked attributes. Validate fields in a typed `parse_*` or `from_namespace` function and return a dataclass or NamedTuple",
         "reportDataclassErasure": "`dataclasses.asdict()` erases a dataclass into an untyped `dict[str, Any]`. Implement an explicit `to_wire()` method returning a `TypedDict` instead",
         "reportUntypedDeserializer": "Raw deserializer `{name}()` called outside a typed parse edge (`parse_*` / `# pyrighter: edge` with concrete non-bag return type). Parse eagerly into typed structures at the edge",
         "reportEdgeBagReturn": "Edge/serializer `{name}()` returns untyped bag `{type}`. Parse eagerly and return a frozen `@dataclass`, `Enum`, or concrete `TypedDict` instead",

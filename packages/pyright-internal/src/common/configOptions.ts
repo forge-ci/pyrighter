@@ -444,6 +444,7 @@ export interface DiagnosticRuleSet {
     reportStringLiteralUnion: DiagnosticLevel;
     reportStrEnum: DiagnosticLevel;
     reportUntypedDictAccess: DiagnosticLevel;
+    reportArgparseNamespace: DiagnosticLevel;
     reportDataclassErasure: DiagnosticLevel;
     reportUntypedDeserializer: DiagnosticLevel;
     reportEdgeBagReturn: DiagnosticLevel;
@@ -500,6 +501,7 @@ export const pyrighterAntiHazardRules: readonly DiagnosticRule[] = [
     DiagnosticRule.reportStringLiteralUnion,
     DiagnosticRule.reportStrEnum,
     DiagnosticRule.reportUntypedDictAccess,
+    DiagnosticRule.reportArgparseNamespace,
     DiagnosticRule.reportDataclassErasure,
     DiagnosticRule.reportUntypedDeserializer,
     DiagnosticRule.reportEdgeBagReturn,
@@ -652,6 +654,7 @@ export function getDiagLevelDiagnosticRules() {
         DiagnosticRule.reportStringLiteralUnion,
         DiagnosticRule.reportStrEnum,
         DiagnosticRule.reportUntypedDictAccess,
+        DiagnosticRule.reportArgparseNamespace,
         DiagnosticRule.reportDataclassErasure,
         DiagnosticRule.reportUntypedDeserializer,
         DiagnosticRule.reportEdgeBagReturn,
@@ -813,6 +816,7 @@ export function getOffDiagnosticRuleSet(): DiagnosticRuleSet {
         reportStringLiteralUnion: 'none',
         reportStrEnum: 'none',
         reportUntypedDictAccess: 'none',
+        reportArgparseNamespace: 'none',
         reportDataclassErasure: 'none',
         reportUntypedDeserializer: 'none',
         reportEdgeBagReturn: 'none',
@@ -955,6 +959,7 @@ export function getBasicDiagnosticRuleSet(): DiagnosticRuleSet {
         reportStringLiteralUnion: 'none',
         reportStrEnum: 'none',
         reportUntypedDictAccess: 'none',
+        reportArgparseNamespace: 'none',
         reportDataclassErasure: 'none',
         reportUntypedDeserializer: 'none',
         reportEdgeBagReturn: 'none',
@@ -1098,6 +1103,7 @@ export function getStandardDiagnosticRuleSet(): DiagnosticRuleSet {
         reportStringLiteralUnion: 'none',
         reportStrEnum: 'none',
         reportUntypedDictAccess: 'none',
+        reportArgparseNamespace: 'none',
         reportDataclassErasure: 'none',
         reportUntypedDeserializer: 'none',
         reportEdgeBagReturn: 'none',
@@ -1240,6 +1246,7 @@ export const getRecommendedDiagnosticRuleSet = (): DiagnosticRuleSet => ({
     reportStringLiteralUnion: 'none',
     reportStrEnum: 'none',
     reportUntypedDictAccess: 'none',
+    reportArgparseNamespace: 'none',
     reportDataclassErasure: 'none',
     reportUntypedDeserializer: 'none',
     reportEdgeBagReturn: 'none',
@@ -1379,6 +1386,7 @@ export const getAllDiagnosticRuleSet = (): DiagnosticRuleSet => ({
     reportStringLiteralUnion: 'none',
     reportStrEnum: 'none',
     reportUntypedDictAccess: 'none',
+    reportArgparseNamespace: 'none',
     reportDataclassErasure: 'none',
     reportUntypedDeserializer: 'none',
     reportEdgeBagReturn: 'none',
@@ -1519,6 +1527,7 @@ export function getStrictDiagnosticRuleSet(): DiagnosticRuleSet {
         reportStringLiteralUnion: 'none',
         reportStrEnum: 'none',
         reportUntypedDictAccess: 'none',
+        reportArgparseNamespace: 'none',
         reportDataclassErasure: 'none',
         reportUntypedDeserializer: 'none',
         reportEdgeBagReturn: 'none',
@@ -1566,6 +1575,7 @@ export const getPyrighterDiagnosticRuleSet = (): DiagnosticRuleSet => ({
     reportStringLiteralUnion: 'error',
     reportStrEnum: 'error',
     reportUntypedDictAccess: 'error',
+    reportArgparseNamespace: 'error',
     reportDataclassErasure: 'error',
     reportUntypedDeserializer: 'error',
     reportEdgeBagReturn: 'error',

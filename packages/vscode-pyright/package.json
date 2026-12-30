@@ -1986,6 +1986,23 @@
                                 false
                             ]
                         },
+                        "reportArgparseNamespace": {
+                            "type": [
+                                "string",
+                                "boolean"
+                            ],
+                            "description": "Diagnostics for raw `argparse.Namespace` outside typed CLI parsing functions (pyrighter)",
+                            "default": "none",
+                            "enum": [
+                                "none",
+                                "hint",
+                                "information",
+                                "warning",
+                                "error",
+                                true,
+                                false
+                            ]
+                        },
                         "reportDataclassErasure": {
                             "type": [
                                 "string",

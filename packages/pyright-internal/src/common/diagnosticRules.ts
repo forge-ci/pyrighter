@@ -133,6 +133,7 @@ export enum DiagnosticRule {
     reportStringLiteralUnion = 'reportStringLiteralUnion',
     reportStrEnum = 'reportStrEnum',
     reportUntypedDictAccess = 'reportUntypedDictAccess',
+    reportArgparseNamespace = 'reportArgparseNamespace',
     reportDataclassErasure = 'reportDataclassErasure',
     reportUntypedDeserializer = 'reportUntypedDeserializer',
     reportEdgeBagReturn = 'reportEdgeBagReturn',

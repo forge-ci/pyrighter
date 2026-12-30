@@ -363,6 +363,7 @@ export namespace Localizer {
             new ParameterizedString<{ name: string }>(getRawString('Diagnostic.reportStrEnumComparison'));
         export const reportUntypedDictAccess = () =>
             new ParameterizedString<{ op: string; key: string }>(getRawString('Diagnostic.reportUntypedDictAccess'));
+        export const reportArgparseNamespace = () => getRawString('Diagnostic.reportArgparseNamespace');
         export const reportDataclassErasure = () => getRawString('Diagnostic.reportDataclassErasure');
         export const reportUntypedDeserializer = () =>
             new ParameterizedString<{ name: string }>(getRawString('Diagnostic.reportUntypedDeserializer'));
