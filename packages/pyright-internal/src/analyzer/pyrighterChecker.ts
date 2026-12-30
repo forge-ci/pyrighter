@@ -10,6 +10,7 @@
  * checker.ts only calls `PyrighterChecker.check` once per file.
  *
  *   reportSysPathMutation        sys.path mutations & site.addsitedir(...)
+ *   reportArgparseNamespace  raw CLI namespaces outside typed parsing functions
  *   reportDictRecord             bare dicts, untyped/wire bags, hetero/nested dicts,
  *                                struct bag fields, record literals, dict(k=v, ...)
  *   reportTupleRecord            fixed-length positional tuples used as records
@@ -108,6 +109,47 @@ export const boundaryTypeAliases: ReadonlySet<string> = new Set([
     'YamlValue',
 ]);
 
+function isNamespace(type: Type | undefined): boolean {
+    if (type && isUnion(type)) {
+        return type.priv.subtypes.some(isNamespace);
+    }
+    return (
+        !!type &&
+        isClassInstance(type) &&
+        type.shared.mro.some((base) => isClass(base) && base.shared.fullName === 'argparse.Namespace')
+    );
+}
+
+function containsNamespace(type: Type | undefined, seen = new Set<Type>()): boolean {
+    if (!type || seen.has(type)) {
+        return false;
+    }
+    seen.add(type);
+    if (isUnion(type)) {
+        return type.priv.subtypes.some((part) => containsNamespace(part, seen));
+    }
+    return (
+        isNamespace(type) ||
+        (isClassInstance(type) &&
+            (!!type.priv.tupleTypeArgs?.some((arg) => containsNamespace(arg.type, seen)) ||
+                !!type.priv.typeArgs?.some((arg) => containsNamespace(arg, seen))))
+    );
+}
+
+function isArgumentRecord(type: Type): boolean {
+    if (isUnion(type)) {
+        return type.priv.subtypes.every(isArgumentRecord);
+    }
+    if (isTypeVar(type) && type.shared.isSynthesizedSelf && type.shared.boundType) {
+        return isArgumentRecord(type.shared.boundType);
+    }
+    return (
+        isClassInstance(type) &&
+        !isNamespace(type) &&
+        (ClassType.isDataClass(type) || ClassType.isNamedTupleClass(type))
+    );
+}
+
 const dictLikeClasses = ['dict', 'Dict', 'Mapping', 'MutableMapping', 'defaultdict', 'DefaultDict', 'OrderedDict'];
 const sysPathMutators = new Set(['insert', 'append', 'extend', 'remove', 'pop', 'clear']);
 const DEFAULT_KBI_HANDLERS = new Set([
@@ -198,6 +240,7 @@ export function isWorkflowDslModule(uri: Uri, importedModules: readonly ModuleIm
 interface FuncState {
     name: string;
     isParseEdge: boolean;
+    isArgparseEdge: boolean;
     isStringlyEdge: boolean;
     isSerializer: boolean;
     hasTypedReturn: boolean;
@@ -285,6 +328,7 @@ export class PyrighterChecker extends ParseTreeWalker {
             rules.reportTestImportlibReload !== 'none' ||
             rules.reportFileTooLong !== 'none';
         const hasDomainRule =
+            rules.reportArgparseNamespace !== 'none' ||
             rules.reportDictRecord !== 'none' ||
             rules.reportTupleRecord !== 'none' ||
             rules.reportStringlyTyped !== 'none' ||
@@ -387,6 +431,12 @@ export class PyrighterChecker extends ParseTreeWalker {
         const isStringlyEdge = isParseEdge || isSerializer || name === 'main';
         const hasTypedReturn = (name === 'main' && !retIsBag) || (node.d.returnAnnotation !== undefined && !retIsBag);
 
+        const isArgparseEdge =
+            (isParseEdge || name === 'from_namespace') && retType !== undefined && isArgumentRecord(retType);
+        if (node.d.returnAnnotation && retType && containsNamespace(retType)) {
+            this._reportNamespace(node.d.returnAnnotation);
+        }
+
         // Check return annotation
         if (this._checkDomainRules && node.d.returnAnnotation && retType) {
             if (!this._isEdgeHelperModule) {
@@ -449,6 +499,7 @@ export class PyrighterChecker extends ParseTreeWalker {
         const state: FuncState = {
             name,
             isParseEdge,
+            isArgparseEdge,
             isStringlyEdge,
             isSerializer,
             hasTypedReturn,
@@ -463,6 +514,9 @@ export class PyrighterChecker extends ParseTreeWalker {
             if (annotation) {
                 this._checkedAnnotations.add(annotation.id);
                 const paramType = this._evaluator.getTypeOfAnnotation(annotation);
+                if (!isArgparseEdge && containsNamespace(paramType)) {
+                    this._reportNamespace(annotation);
+                }
                 if (this._checkDomainRules && !this._isEdgeHelperModule) {
                     this._checkCoreAnnotation(annotation, paramType, allowEdgeBagInput);
                     if (this._rules.reportTupleRecord !== 'none' && hasRecordTuple(paramType, new Set())) {
@@ -585,6 +639,9 @@ export class PyrighterChecker extends ParseTreeWalker {
         }
 
         const annType = this._evaluator.getTypeOfAnnotation(node.d.annotation);
+        if (!this._curFunc()?.isArgparseEdge && containsNamespace(annType)) {
+            this._reportNamespace(node.d.annotation);
+        }
 
         if (isDirectClassAttr && enclosingClass.isStruct) {
             const fieldName = (node.d.valueExpr as NameNode).d.value;
@@ -687,6 +744,13 @@ export class PyrighterChecker extends ParseTreeWalker {
             const expectedType = func?.d.returnAnnotation
                 ? this._evaluator.getTypeOfAnnotation(func.d.returnAnnotation)
                 : undefined;
+            if (
+                this._rules.reportArgparseNamespace !== 'none' &&
+                this._curFunc()?.isArgparseEdge &&
+                containsNamespace(this._evaluator.getType(node.d.expr))
+            ) {
+                this._reportNamespace(node.d.expr);
+            }
             this._checkValueExpr(node.d.expr, expectedType, /* inReturn */ true);
         }
         return true;
@@ -745,6 +809,9 @@ export class PyrighterChecker extends ParseTreeWalker {
         if (!this._checkDomainRules) {
             return true;
         }
+        if (this._rules.reportArgparseNamespace !== 'none') {
+            this._checkNamespaceCall(node);
+        }
         if (this._rules.reportStrEnum !== 'none') {
             const calleeFullName = this._calleeFullName(node.d.leftExpr);
             if (calleeFullName === 'enum.StrEnum') {
@@ -792,6 +859,16 @@ export class PyrighterChecker extends ParseTreeWalker {
     }
 
     override visitMemberAccess(node: MemberAccessNode): boolean {
+        const receiver = node.d.leftExpr;
+        if (
+            this._checkDomainRules &&
+            this._rules.reportArgparseNamespace !== 'none' &&
+            !this._curFunc()?.isArgparseEdge &&
+            receiver.nodeType !== ParseNodeType.Call &&
+            isNamespace(this._evaluator.getType(receiver))
+        ) {
+            this._reportNamespace(receiver);
+        }
         if (!this._checkDomainRules || this._rules.reportEnumValueLeakage === 'none' || this._inStringlyEdge()) {
             return true;
         }
@@ -893,6 +970,46 @@ export class PyrighterChecker extends ParseTreeWalker {
 
     private get _rules() {
         return this._fileInfo.diagnosticRuleSet;
+    }
+
+    private _checkNamespaceCall(node: CallNode) {
+        // Check resolved results, including bound aliases and the tuple from parse_known_*.
+        const atEdge = this._curFunc()?.isArgparseEdge;
+        if (!atEdge && containsNamespace(this._evaluator.getType(node))) {
+            this._reportNamespace(node);
+        }
+        for (const arg of node.d.args) {
+            const value = arg.d.valueExpr;
+            if (!atEdge && value.nodeType === ParseNodeType.Call) {
+                continue; // Already diagnosed at the producing call.
+            }
+            if (!isNamespace(this._evaluator.getType(value))) {
+                continue;
+            }
+            if (atEdge) {
+                const target = this._calleeFullName(node.d.leftExpr);
+                const name = target?.split('.').pop();
+                if (
+                    target === 'builtins.getattr' ||
+                    target === 'builtins.hasattr' ||
+                    target === 'builtins.isinstance' ||
+                    (name && (name === 'from_namespace' || this._edgeFuncPatterns.some((re) => re.test(name))))
+                ) {
+                    continue;
+                }
+            }
+            this._reportNamespace(value);
+        }
+    }
+
+    private _reportNamespace(node: ExpressionNode) {
+        if (this._checkDomainRules && this._rules.reportArgparseNamespace !== 'none') {
+            this._evaluator.addDiagnostic(
+                DiagnosticRule.reportArgparseNamespace,
+                LocMessage.reportArgparseNamespace(),
+                node
+            );
+        }
     }
 
     private _curFunc(): FuncState | undefined {

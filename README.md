@@ -53,6 +53,7 @@ anti-hazard rules below as `error` **opt-out-only across every config source** â
 | `reportStringLiteralUnion`        | prod (`checkTests`) | Multi-member `Literal["a", "b", ...]` closed sets outside edges                                                                                                                                      | Plain `enum.Enum`                                                                  |
 | `reportStrEnum`                   | prod (`checkTests`) | `StrEnum` / `(str, Enum)` subclasses and string comparisons                                                                                                                                          | Plain `enum.Enum`                                                                  |
 | `reportUntypedDictAccess`         | prod (`checkTests`) | String-keyed `[]`, `.get()`, `.pop()`, `.setdefault()`, `in`, `.update()` on untyped dicts outside edges                                                                                             | Parse into a frozen `@dataclass` / `TypedDict` at the edge                         |
+| `reportArgparseNamespace`         | prod (`checkTests`) | Raw `argparse.Namespace` in application code, including `parse_known_args()` results                                                                                                                 | Validate fields in a typed parser and return a dataclass or NamedTuple             |
 | `reportDataclassErasure`          | prod (`checkTests`) | `dataclasses.asdict()` erasing typed dataclasses into `dict[str, Any]`                                                                                                                               | Explicit `to_wire()` returning a `TypedDict`                                       |
 | `reportUntypedDeserializer`       | prod (`checkTests`) | `json.loads` / `yaml.safe_load` / `tomllib.loads` outside typed parse edges (`parse_*` / `# pyrighter: edge`)                                                                                        | Parse eagerly inside a typed edge function                                         |
 | `reportEdgeBagReturn`             | prod (`checkTests`) | Parse edges and serializers returning untyped dict/JSON/`object` bags                                                                                                                                | Return a frozen `@dataclass`, `Enum`, or concrete `TypedDict`                      |
@@ -65,6 +66,41 @@ anti-hazard rules below as `error` **opt-out-only across every config source** â
 | `reportBroadExceptWithoutKeyboardInterrupt` | `except Exception:` without a sibling `except KeyboardInterrupt:` handler (FastLED `KBI001` parity for threaded repos; pair with `requireInterruptMainOnKeyboardInterrupt = true` for `KBI002` parity) |
 | `reportPyrightIgnoreComment`                | Bans `# pyright: ignore` comments entirely                                                                                                                                                             |
 | `reportUntypedObjectSignature`              | Bans bare `object` in non-edge function signatures                                                                                                                                                     |
+
+### Validate command-line arguments once
+
+`argparse.Namespace` accepts arbitrary attribute names. A typo like `args.shah` can survive type checking.
+Keep it inside a `parse_*` function, a `from_namespace` converter, or a function marked `# pyrighter: edge`.
+Annotate the return with a dataclass, NamedTuple, or union of these records, including one record per subcommand.
+
+```python
+from argparse import ArgumentParser
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Args:
+    sha: str
+
+
+def parse_args() -> Args:
+    parser = ArgumentParser()
+    parser.add_argument("--sha", required=True)
+    raw = parser.parse_args()
+    sha: object = raw.sha
+    if not isinstance(sha, str) or not sha:
+        parser.error("--sha must be a nonempty string")
+    return Args(sha)
+
+
+def main() -> None:
+    print(parse_args().sha)
+```
+
+The rule checks the boundary using resolved types. It rejects forwarding the namespace to ordinary
+functions and unpacking `vars(raw)`. It cannot prove that every field was validated at runtime.
+See FastLEDâ€™s [typed converter](https://github.com/FastLED/cli/blob/602b5a510feaa318f1210d27815922c7be2d8d24/src/fastled/args.py)
+and [Pyrighter #27](https://github.com/forge-ci/pyrighter/issues/27).
 
 ## Parallel by default (`--threads`)
 

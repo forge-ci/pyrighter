@@ -41,6 +41,7 @@ const pyrighterRules: DiagnosticRule[] = [
     DiagnosticRule.reportStringLiteralUnion,
     DiagnosticRule.reportStrEnum,
     DiagnosticRule.reportUntypedDictAccess,
+    DiagnosticRule.reportArgparseNamespace,
     DiagnosticRule.reportDataclassErasure,
     DiagnosticRule.reportUntypedDeserializer,
     DiagnosticRule.reportEdgeBagReturn,
@@ -98,6 +99,13 @@ function createVfsService(files: Record<string, string>, rootPath = '/proj') {
     });
     return { vfs, sp, host, root, service, tempFile };
 }
+
+test('reportArgparseNamespace', () => {
+    const sample = 'pyrighter_argparse.py';
+    validateResultsButBased(analyzeWithRules(sample, [DiagnosticRule.reportArgparseNamespace]), {
+        errors: expectedFromMarkers(sample),
+    });
+});
 
 test('reportSysPathMutation', () => {
     const sample = 'pyrighter_sys_path.py';
