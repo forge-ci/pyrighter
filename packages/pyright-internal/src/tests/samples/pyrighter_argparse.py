@@ -87,3 +87,25 @@ def parse_subcommand() -> Args | Check:
     if raw.command == "check":
         return Check(bool(raw.verbose))
     return Args.from_namespace(raw)
+
+
+def parse_sink(value: object) -> None:
+    print(value)
+
+
+def convert(raw: Raw) -> Args:  # pyrighter: edge
+    return Args.from_namespace(raw)
+
+
+class State:
+    saved: object = None
+
+
+def parse_forward(state: State) -> Args:
+    raw = parser.parse_args()
+    parse_sink(raw)  # E: reportArgparseNamespace
+    parse_sink([raw])  # E: reportArgparseNamespace
+    state.saved = raw  # E: reportArgparseNamespace
+    print(raw.__dict__)  # E: reportArgparseNamespace
+    print(getattr(raw, "__dict__"))  # E: reportArgparseNamespace
+    return convert(raw)

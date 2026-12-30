@@ -526,7 +526,11 @@ const outputResults = (
         results.diagnostics
     );
     if (baselineDiffMessage) {
-        console.info(baselineDiffMessage);
+        if (args.outputjson) {
+            console.error(baselineDiffMessage);
+        } else {
+            console.info(baselineDiffMessage);
+        }
     }
     // Sort all file diagnostics by the file URI so
     // we have a deterministic ordering.
@@ -727,6 +731,12 @@ async function runMultiThreaded(
     service.enumerateSourceFiles(0);
     const program = service.backgroundAnalysisProgram.program;
 
+    checkForErrors(exitStatus, output);
+    if (exitStatus.resolved) {
+        service.dispose();
+        return exitStatus.promise;
+    }
+
     // Get the list of "tracked" source files -- those that will be type checked.
     const sourceFilesToAnalyze = program.getSourceFileInfoList().filter((info) => info.isTracked);
 
@@ -767,51 +777,48 @@ async function runMultiThreaded(
         worker.send(JSON.stringify({ action: message, data: data }));
     };
 
-    const analyzeNextFile = (workerIndex: number) => {
+    const analyzeNextBatch = (workerIndex: number) => {
         const worker = workers[workerIndex];
-        let nextFileToAnalyze: SourceFileInfo | undefined;
-
-        // Determine the next file to analyze for this worker.
+        // Amortize IPC on large projects, returning to single-file stealing near
+        // the end so that a slow batch cannot monopolize the remaining work.
         for (let i = 0; i < affinityQueues.length; i++) {
-            const affinityIndex = (workerIndex + i) % affinityQueues.length;
-            if (affinityQueues[affinityIndex].length > 0) {
-                nextFileToAnalyze = affinityQueues[affinityIndex].pop()!;
-                break;
+            const queue = affinityQueues[(workerIndex + i) % affinityQueues.length];
+            if (queue.length > 0) {
+                const count = Math.min(16, Math.ceil(queue.length / workerCount));
+                const batch = queue
+                    .splice(-count)
+                    .reverse()
+                    .map((file) => file.uri.toString());
+                sendMessageToWorker(worker, 'analyzeFiles', batch);
+                pendingAnalysisCount++;
+                return;
             }
         }
 
-        if (nextFileToAnalyze) {
-            // Tell the worker to analyze the next file.
-            const fileUri = nextFileToAnalyze.uri.toString();
+        // Kill the worker since there's nothing left to do.
+        workersShutdown.add(worker);
+        worker.kill();
 
-            sendMessageToWorker(worker, 'analyzeFile', fileUri);
-
-            pendingAnalysisCount++;
-        } else {
-            // Kill the worker since there's nothing left to do.
-            workersShutdown.add(worker);
-            worker.kill();
-
-            if (pendingAnalysisCount === 0) {
-                // If there are no more files to analyze and all pending analysis
-                // is complete, report the results and exit.
-                if (!exitStatus.resolved) {
-                    const elapsedTime = (Date.now() - startTime) / 1000;
-                    const errorCount = outputResults(
-                        args,
-                        options,
-                        { diagnostics: fileDiagnostics, filesInProgram: sourceFilesToAnalyze.length, elapsedTime },
-                        service,
-                        minSeverityLevel,
-                        output
-                    );
-                    if (!args.outputjson) {
-                        // Print the total time.
-                        output.info(`Completed in ${elapsedTime}sec`);
-                    }
-
-                    exitStatus.resolve(errorCount > 0 ? ExitStatus.ErrorsReported : ExitStatus.NoErrors);
+        if (pendingAnalysisCount === 0) {
+            // If there are no more files to analyze and all pending analysis
+            // is complete, report the results and exit.
+            if (!exitStatus.resolved) {
+                const elapsedTime = (Date.now() - startTime) / 1000;
+                const errorCount = outputResults(
+                    args,
+                    options,
+                    { diagnostics: fileDiagnostics, filesInProgram: sourceFilesToAnalyze.length, elapsedTime },
+                    service,
+                    minSeverityLevel,
+                    output
+                );
+                if (!args.outputjson) {
+                    // Print the total time.
+                    output.info(`Completed in ${elapsedTime}sec`);
                 }
+
+                checkForErrors(exitStatus, output);
+                exitStatus.resolve(errorCount > 0 ? ExitStatus.ErrorsReported : ExitStatus.NoErrors);
             }
         }
     };
@@ -852,7 +859,7 @@ async function runMultiThreaded(
             switch (messageObj.action) {
                 case 'analysisResults': {
                     pendingAnalysisCount--;
-                    const results = messageObj.data as AnalysisResults;
+                    const results = messageObj.data as Pick<AnalysisResults, 'diagnostics' | 'fatalErrorOccurred'>;
 
                     if (results.fatalErrorOccurred) {
                         output.error(`Fatal error from worker`);
@@ -864,8 +871,7 @@ async function runMultiThreaded(
                         fileDiagnostics.push(FileDiagnostics.fromJsonObj(fileDiag));
                     }
 
-                    analyzeNextFile(i);
-                    checkForErrors(exitStatus, console);
+                    analyzeNextBatch(i);
                     break;
                 }
 
@@ -894,8 +900,8 @@ async function runMultiThreaded(
         worker.send(setupMessage);
         workers.push(worker);
 
-        // Tell the worker to analyze the next file.
-        analyzeNextFile(i);
+        // Assign the first batch.
+        analyzeNextBatch(i);
     }
 
     try {
@@ -915,7 +921,7 @@ async function runMultiThreaded(
     }
 }
 
-// This is the message loop for a worker process used used for
+// This is the message loop for a worker process used for
 // multi-threaded analysis.
 function runWorkerMessageLoop(workerNum: number, tempFolderName: string) {
     let serviceProvider: ServiceProvider | undefined;
@@ -975,29 +981,32 @@ function runWorkerMessageLoop(workerNum: number, tempFolderName: string) {
                 break;
             }
 
-            case 'analyzeFile': {
+            case 'analyzeFiles': {
                 if (serviceProvider && fileSystem && service) {
-                    const uri = Uri.parse(messageObj.data as string, serviceProvider);
-
-                    // Check the file's length before attempting to read its full contents.
-                    const fileStat = fileSystem.statSync(uri);
-                    if (fileStat.size > maxSourceFileSize) {
-                        console.error(
-                            `File length of "${uri}" is ${fileStat.size} ` +
-                                `which exceeds the maximum supported file size of ${maxSourceFileSize}`
-                        );
-                        throw new Error('File larger than max');
-                    }
-
-                    const fileContents = fileSystem.readFileSync(uri, 'utf8');
-
-                    service.setFileOpened(uri, /* version */ 1, fileContents);
+                    const batch: FileDiagnostics[] = [];
                     const program = service.backgroundAnalysisProgram.program;
-                    program.analyzeFile(uri);
-                    const diagnostics = program.getDiagnostics(service.getConfigOptions(), false, uri);
+                    for (const path of messageObj.data as string[]) {
+                        const uri = Uri.parse(path, serviceProvider);
+
+                        // Check the file's length before attempting to read its full contents.
+                        const fileStat = fileSystem.statSync(uri);
+                        if (fileStat.size > maxSourceFileSize) {
+                            console.error(
+                                `File length of "${uri}" is ${fileStat.size} ` +
+                                    `which exceeds the maximum supported file size of ${maxSourceFileSize}`
+                            );
+                            throw new Error('File larger than max');
+                        }
+
+                        const fileContents = fileSystem.readFileSync(uri, 'utf8');
+
+                        service.setFileOpened(uri, /* version */ 1, fileContents);
+                        program.analyzeFile(uri);
+                        batch.push(...program.getDiagnostics(service.getConfigOptions(), false, uri));
+                    }
                     sendMessageToParent('analysisResults', {
                         fatalErrorOccurred: false,
-                        diagnostics: diagnostics.map((file) => FileDiagnostics.toJsonObj(file)),
+                        diagnostics: batch.map((file) => FileDiagnostics.toJsonObj(file)),
                     });
                 }
                 break;
