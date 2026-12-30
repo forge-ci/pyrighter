@@ -7,7 +7,7 @@
  * Unlike upstream pyright/basedpyright (which defaults to 1 thread unless `--threads` is passed),
  * pyrighter defaults to parallel checking capped at DEFAULT_MAX_THREADS (8) on hosts with at least
  * MIN_DEFAULT_THREADS_CPUS (4) logical CPUs and at least MIN_DEFAULT_THREADS_FILES (4) tracked
- * files. Measured on forge-ci/soldr#5559: 27.31s (1 thread) -> 12.59s (uncapped auto) -> 6.90s
+ * files, except for small input sets where worker startup dominates. Measured on forge-ci/soldr#5559: 27.31s (1 thread) -> 12.59s (uncapped auto) -> 6.90s
  * (8 threads, 4.0x speedup). Explicit `--threads <N>` overrides (including `--threads 1` to force
  * single-threaded execution) are always respected.
  */
@@ -60,4 +60,20 @@ export function shouldUseSingleThreaded(fileCount: number, maxThreadCount: numbe
         return true;
     }
     return false;
+}
+
+// Bound metadata probes even for huge trees. Stop as soon as there is enough
+// source to justify starting workers. Missing metadata uses normal scheduling.
+export function isSmallProject<T>(files: readonly T[], sizeOf: (file: T) => number): boolean {
+    if (files.length > 128) {
+        return false;
+    }
+    let bytes = 0;
+    for (const file of files) {
+        bytes += sizeOf(file);
+        if (bytes >= 64 * 1024) {
+            return false;
+        }
+    }
+    return true;
 }
