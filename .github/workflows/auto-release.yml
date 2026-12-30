@@ -59,7 +59,7 @@ jobs:
     # basedpyright's names (see PYRIGHTER_PATCHES.md).
     needs: generate-docstubs-windows
     runs-on: ubuntu-latest
-    environment: release
+    environment: pypi
     permissions:
       contents: write # publish universal py3-none-any wheel to GitHub Releases
       id-token: write # for pypi trusted publishing (OIDC); no PyPI token is stored anywhere
@@ -131,5 +131,4 @@ jobs:
       - name: publish package - pypi (trusted publishing)
         # publishes only from main, and only when pyrighterVersion.json names a version PyPI does not have yet
         if: github.ref == 'refs/heads/main' && steps.version-exists.outcome == 'failure'
-        continue-on-error: true
         run: uv publish --trusted-publishing always
