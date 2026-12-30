@@ -1054,10 +1054,15 @@ export class Program {
         });
     }
 
-    getDiagnostics(options: ConfigOptions, reportDeltasOnly = true): readonly FileDiagnostics[] {
-        const fileDiagnostics: FileDiagnostics[] = this._removeUnneededFiles();
-
-        this._sourceFileList.forEach((sourceFileInfo) => {
+    getDiagnostics(options: ConfigOptions, reportDeltasOnly = true, onlyFile?: Uri): readonly FileDiagnostics[] {
+        // A CLI worker has one assigned file and no edits or deletions. Avoid scanning
+        // every previously opened file and the import graph for each worker request.
+        const fileDiagnostics: FileDiagnostics[] = onlyFile ? [] : this._removeUnneededFiles();
+        const files = onlyFile ? [this.getSourceFileInfo(onlyFile)] : this._sourceFileList;
+        files.forEach((sourceFileInfo) => {
+            if (!sourceFileInfo) {
+                return;
+            }
             if (
                 this._shouldCheckFile(sourceFileInfo) &&
                 // we never want to show diagnostics in non-user files. ideally we would check this as part of

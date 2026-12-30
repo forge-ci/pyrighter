@@ -120,33 +120,15 @@ export class StandardConsole implements ConsoleInterface {
     }
 }
 
-export class StderrConsole implements ConsoleInterface {
-    constructor(private _maxLevel: LogLevel = LogLevel.Log) {}
-
-    get level(): LogLevel {
-        return this._maxLevel;
-    }
-
-    log(message: string) {
-        if (getLevelNumber(this._maxLevel) >= getLevelNumber(LogLevel.Log)) {
+export class StderrConsole extends StandardConsole {
+    override log(message: string) {
+        if (getLevelNumber(this.level) >= getLevelNumber(LogLevel.Log)) {
             console.error(message);
         }
     }
 
-    info(message: string) {
-        if (getLevelNumber(this._maxLevel) >= getLevelNumber(LogLevel.Info)) {
-            console.error(message);
-        }
-    }
-
-    warn(message: string) {
-        if (getLevelNumber(this._maxLevel) >= getLevelNumber(LogLevel.Warn)) {
-            console.error(message);
-        }
-    }
-
-    error(message: string) {
-        if (getLevelNumber(this._maxLevel) >= getLevelNumber(LogLevel.Error)) {
+    override info(message: string) {
+        if (getLevelNumber(this.level) >= getLevelNumber(LogLevel.Info)) {
             console.error(message);
         }
     }

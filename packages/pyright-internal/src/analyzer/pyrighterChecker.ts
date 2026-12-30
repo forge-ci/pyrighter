@@ -120,19 +120,28 @@ function isNamespace(type: Type | undefined): boolean {
     );
 }
 
-function containsNamespace(type: Type | undefined, seen = new Set<Type>()): boolean {
-    if (!type || seen.has(type)) {
+function containsNamespace(type: Type | undefined, seen?: Set<Type>): boolean {
+    if (!type || seen?.has(type)) {
         return false;
     }
+    if (isClassInstance(type)) {
+        if (isNamespace(type)) {
+            return true;
+        }
+        if (!type.priv.tupleTypeArgs && !type.priv.typeArgs) {
+            return false;
+        }
+    } else if (!isUnion(type)) {
+        return false;
+    }
+    seen ??= new Set<Type>();
     seen.add(type);
     if (isUnion(type)) {
         return type.priv.subtypes.some((part) => containsNamespace(part, seen));
     }
     return (
-        isNamespace(type) ||
-        (isClassInstance(type) &&
-            (!!type.priv.tupleTypeArgs?.some((arg) => containsNamespace(arg.type, seen)) ||
-                !!type.priv.typeArgs?.some((arg) => containsNamespace(arg, seen))))
+        !!type.priv.tupleTypeArgs?.some((arg) => containsNamespace(arg.type, seen)) ||
+        !!type.priv.typeArgs?.some((arg) => containsNamespace(arg, seen))
     );
 }
 
@@ -277,6 +286,7 @@ export class PyrighterChecker extends ParseTreeWalker {
     private readonly _edgeEnumFullNames = new Set<string>();
     private readonly _mutationIndexNodes = new Set<number>();
     private readonly _checkedDictLiterals = new Set<number>();
+    private readonly _calleeNames = new Map<number, string | undefined>();
     private readonly _checkedKwargDictCalls = new Set<number>();
     private readonly _checkedAnnotations = new Set<number>();
     private readonly _safeDeserializerRanges: Range[] = [];
@@ -704,6 +714,15 @@ export class PyrighterChecker extends ParseTreeWalker {
             }
         }
 
+        if (
+            this._rules.reportArgparseNamespace !== 'none' &&
+            this._curFunc()?.isArgparseEdge &&
+            (target.nodeType === ParseNodeType.MemberAccess || target.nodeType === ParseNodeType.Index) &&
+            containsNamespace(this._evaluator.getType(node.d.rightExpr))
+        ) {
+            this._reportNamespace(node.d.rightExpr);
+        }
+
         // Dict literal or dict(k=v, ...) on RHS
         const declaredAnn = target.nodeType === ParseNodeType.TypeAnnotation ? target.d.annotation : undefined;
         const expectedType = declaredAnn
@@ -838,8 +857,7 @@ export class PyrighterChecker extends ParseTreeWalker {
         if (this._rules.reportDictRecord !== 'none') {
             this._checkInlineJsonDumpCall(node);
             if (!this._checkedKwargDictCalls.has(node.id)) {
-                const expectedType = this._evaluator.getExpectedType(node)?.type;
-                this._checkDictKwargCall(node, expectedType);
+                this._checkDictKwargCall(node, undefined);
             }
         }
         if (this._rules.reportUntypedDictAccess !== 'none') {
@@ -863,8 +881,9 @@ export class PyrighterChecker extends ParseTreeWalker {
         if (
             this._checkDomainRules &&
             this._rules.reportArgparseNamespace !== 'none' &&
-            !this._curFunc()?.isArgparseEdge &&
-            receiver.nodeType !== ParseNodeType.Call &&
+            (this._curFunc()?.isArgparseEdge
+                ? node.d.member.d.value === '__dict__'
+                : receiver.nodeType !== ParseNodeType.Call) &&
             isNamespace(this._evaluator.getType(receiver))
         ) {
             this._reportNamespace(receiver);
@@ -983,23 +1002,43 @@ export class PyrighterChecker extends ParseTreeWalker {
             if (!atEdge && value.nodeType === ParseNodeType.Call) {
                 continue; // Already diagnosed at the producing call.
             }
-            if (!isNamespace(this._evaluator.getType(value))) {
+            const type = this._evaluator.getType(value);
+            if (!(atEdge ? containsNamespace(type) : isNamespace(type))) {
                 continue;
             }
-            if (atEdge) {
+            if (atEdge && isNamespace(type)) {
                 const target = this._calleeFullName(node.d.leftExpr);
-                const name = target?.split('.').pop();
                 if (
-                    target === 'builtins.getattr' ||
                     target === 'builtins.hasattr' ||
                     target === 'builtins.isinstance' ||
-                    (name && (name === 'from_namespace' || this._edgeFuncPatterns.some((re) => re.test(name))))
+                    (target === 'builtins.getattr' && getStringLiteral(node.d.args[1]?.d.valueExpr) !== '__dict__') ||
+                    this._isNamespaceConverter(node)
                 ) {
                     continue;
                 }
             }
             this._reportNamespace(value);
         }
+    }
+
+    private _isNamespaceConverter(node: CallNode): boolean {
+        // A parser-like name alone must never authorize passing a namespace.
+        const callee = this._evaluator.getType(node.d.leftExpr);
+        const fn = callee && isFunction(callee) ? callee.shared.declaration?.node : undefined;
+        if (fn?.nodeType !== ParseNodeType.Function || !fn.d.returnAnnotation) {
+            return false;
+        }
+        const result = this._evaluator.getType(node);
+        if (!result || !isArgumentRecord(result)) {
+            return false;
+        }
+        const name = fn.d.name.d.value;
+        if (name === 'from_namespace' || this._edgeFuncPatterns.some((re) => re.test(name))) {
+            return true;
+        }
+        const info = this._evaluator.getAnalyzerNodeInfoReader().getFileInfo(fn);
+        const [start, end] = this._funcHeaderLines(fn, info);
+        return this._hasEdgeMarker(start, end, info);
     }
 
     private _reportNamespace(node: ExpressionNode) {
@@ -1064,11 +1103,12 @@ export class PyrighterChecker extends ParseTreeWalker {
         return convertOffsetToPosition(offset, this._fileInfo.lines).line;
     }
 
-    private _hasEdgeMarker(startLine: number, endLine: number): boolean {
+    private _hasEdgeMarker(startLine: number, endLine: number, info = this._fileInfo): boolean {
+        const lines = info === this._fileInfo ? this._lines : (info.sourceText ?? '').split(/\r?\n/);
         const lo = Math.max(0, startLine - 1);
-        const hi = Math.min(this._lines.length - 1, endLine);
+        const hi = Math.min(lines.length - 1, endLine);
         for (let line = lo; line <= hi; line++) {
-            if (EDGE_MARKER_RE.test(this._lines[line])) {
+            if (EDGE_MARKER_RE.test(lines[line])) {
                 return true;
             }
         }
@@ -1098,21 +1138,22 @@ export class PyrighterChecker extends ParseTreeWalker {
         return minLine;
     }
 
-    private _funcHeaderLines(node: FunctionNode): [number, number] {
-        let minLine = this._lineOf(node.start);
+    private _funcHeaderLines(node: FunctionNode, info = this._fileInfo): [number, number] {
+        const lineOf = (offset: number) => convertOffsetToPosition(offset, info.lines).line;
+        let minLine = lineOf(node.start);
         for (const dec of node.d.decorators) {
-            minLine = Math.min(minLine, this._lineOf(dec.start));
+            minLine = Math.min(minLine, lineOf(dec.start));
         }
-        let endLine = this._lineOf(node.d.name.start);
+        let endLine = lineOf(node.d.name.start);
         if (node.d.params.length > 0) {
             const lastParam = node.d.params[node.d.params.length - 1];
-            endLine = Math.max(endLine, this._lineOf(TextRange.getEnd(lastParam)));
+            endLine = Math.max(endLine, lineOf(TextRange.getEnd(lastParam)));
         }
         if (node.d.returnAnnotation) {
-            endLine = Math.max(endLine, this._lineOf(TextRange.getEnd(node.d.returnAnnotation)));
+            endLine = Math.max(endLine, lineOf(TextRange.getEnd(node.d.returnAnnotation)));
         }
         // Check up to the line before the suite begins (handles closing `):`)
-        const suiteLine = this._lineOf(node.d.suite.start);
+        const suiteLine = lineOf(node.d.suite.start);
         if (suiteLine > endLine) {
             endLine = Math.max(endLine, suiteLine - 1);
         }
@@ -2070,6 +2111,7 @@ export class PyrighterChecker extends ParseTreeWalker {
             return;
         }
         this._checkedKwargDictCalls.add(node.id);
+        expectedType ??= this._evaluator.getExpectedType(node)?.type;
 
         if (expectedType && allowsRecordLiteralByExpectedType(expectedType)) {
             return;
@@ -2467,6 +2509,14 @@ export class PyrighterChecker extends ParseTreeWalker {
     // ---------------------------------------------------------------- callee resolution
 
     private _calleeFullName(callee: ExpressionNode): string | undefined {
+        // Several independent rules inspect the same call during this file's walk.
+        if (!this._calleeNames.has(callee.id)) {
+            this._calleeNames.set(callee.id, this._resolveCalleeName(callee));
+        }
+        return this._calleeNames.get(callee.id);
+    }
+
+    private _resolveCalleeName(callee: ExpressionNode): string | undefined {
         const calleeType = this._evaluator.getType(callee);
         if (!calleeType) {
             return undefined;
