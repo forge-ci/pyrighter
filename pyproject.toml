@@ -22,9 +22,13 @@ dependencies = [
     # required by the basedpyright cli & langserver wrapper scripts. only binaries are required (no cli)
     # since the user shouldn't have a node/npm binary unknowingly added to their PATH
     "nodejs-wheel-binaries>=20.13.1",
+    "running-process>=4.10.20",
+    "protobuf>=7.34.1",
+    "filelock>=3.16",
 ]
 [dependency-groups]
 dev = [
+    "types-protobuf",
     "pylint>=3.0.0a7",
     "ruff>=0.2.2",
     "nodejs-wheel>=24.14.1",
@@ -196,6 +200,7 @@ pythonVersion = "3.10"
 # https://github.com/DetachHead/basedpyright/issues/31
 ignore = [
     "pyrighter/dist",
+    "pyrighter/_vendor",
     "packages",
     "docstubs",
     "node_modules",
@@ -205,6 +210,7 @@ ignore = [
 ]
 exclude = [
     "pyrighter/dist",
+    "pyrighter/_vendor",
     "packages",
     "docstubs",
     "node_modules",
@@ -230,6 +236,7 @@ line-length = 100
 preview = true
 unsafe-fixes = true
 extend-exclude = [
+    "pyrighter/_vendor",
     "_vender",
     "packages/pyright-internal/typeshed-fallback",
     "docstubs",

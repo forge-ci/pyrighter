@@ -141,6 +141,35 @@ wheels = [
 ]
 
 [[package]]
+name = "filelock"
+version = "4.1.0"
+source = { registry = "https://pypi.org/simple" }
+resolution-markers = [
+    "python_full_version < '3.11'",
+]
+sdist = { url = "https://files.pythonhosted.org/packages/4c/58/6fd434bec86eff7c38a3168454cb132b762b2bea9b3ac094101a2f7bc32a/filelock-4.1.0.tar.gz", hash = "sha256:ad7f724afef953e731b1cc39bcd3a09166d72ed7fcdf29e6e88b1c3235c6715d", size = 561277, upload-time = "2026-10-09T19:57:20.34Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/ee/86/032133892a5de43b5a98200b01aadcad68cc255e274a762f08b8a76d2912/filelock-4.1.0-py3-none-any.whl", hash = "sha256:2ce9818e3e2d8f284c1a964414447ef148d42a5fd5e2a477a7118e574b293ec1", size = 133003, upload-time = "2026-10-09T19:57:18.716Z" },
+]
+
+[[package]]
+name = "filelock"
+version = "4.7.0"
+source = { registry = "https://pypi.org/simple" }
+resolution-markers = [
+    "python_full_version >= '3.15'",
+    "python_full_version == '3.14.*'",
+    "python_full_version == '3.13.*'",
+    "python_full_version == '3.12.*'",
+    "python_full_version >= '3.11.5' and python_full_version < '3.12'",
+    "python_full_version >= '3.11' and python_full_version < '3.11.5'",
+]
+sdist = { url = "https://files.pythonhosted.org/packages/fd/31/6a97257d2f6c287adae314ac5cdaf20fd89d700497daacbb16b9fa415b73/filelock-4.7.0.tar.gz", hash = "sha256:e8bd243a446fc6d5b72beaf66ea9c8fe861b9c9282cd22866c41e9899182c076", size = 776112, upload-time = "2026-12-18T23:46:05.467Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/98/67/9a25620cfe8714d1cbc824dfa137726f51c3f96907d03481d59dc4b9a826/filelock-4.7.0-py3-none-any.whl", hash = "sha256:4683ff145006a0a568ae9ebcacedab5b7c36974ff1852beb8d24eb543b68769b", size = 250968, upload-time = "2026-12-18T23:46:03.958Z" },
+]
+
+[[package]]
 name = "iniconfig"
 version = "2.3.1"
 source = { registry = "https://pypi.org/simple" }
@@ -660,6 +689,21 @@ wheels = [
 ]
 
 [[package]]
+name = "protobuf"
+version = "7.37.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/09/7c/fce343fae4aba7b09f027d29c98eb005dc464f7ba12eb3b6b43187c3a178/protobuf-7.37.1.tar.gz", hash = "sha256:31850dc4fd9169be656bcf8f02821cf58f952e50470e5d528490e07d0cdf6019", size = 542364, upload-time = "2026-12-18T21:01:35.325Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/ec/5e/92e4f253cdc5a3c5ff1ddddef8342294480e75d7fd36cf3b0329ee21fa67/protobuf-7.37.1-cp310-abi3-macosx_10_9_universal2.whl", hash = "sha256:e68478a816f168492354ee05fea56fd114ecf3d19014a9e8bd2afb15ecb82713", size = 486514, upload-time = "2026-12-18T21:01:26.117Z" },
+    { url = "https://files.pythonhosted.org/packages/0b/b6/abbc80fa6221c7fd927a65eb7b2e1b2796532f0f275f9af2a43f9dcef36c/protobuf-7.37.1-cp310-abi3-manylinux2014_aarch64.whl", hash = "sha256:c494ba8431716cae99d878cf5c7bacb778e4037b0da3c9b060e93e799705801b", size = 359446, upload-time = "2026-12-18T21:01:28.398Z" },
+    { url = "https://files.pythonhosted.org/packages/9a/33/a2787776bf762e965670a3545bd05fda2ae98a0e054ff89c83c1752ee779/protobuf-7.37.1-cp310-abi3-manylinux2014_s390x.whl", hash = "sha256:df4e4918134e239a426cc4299403cb00c1ea09675929037f54b7505728307b9e", size = 377679, upload-time = "2026-12-18T21:01:29.475Z" },
+    { url = "https://files.pythonhosted.org/packages/75/4d/b7a3fe939b2401acba4492e7b19881c001cc3de7a2e500147cb7832b880c/protobuf-7.37.1-cp310-abi3-manylinux2014_x86_64.whl", hash = "sha256:bd78ca54d30a0569dafd4230d20891906145c06a98343e83bf71b186fca81417", size = 360691, upload-time = "2026-12-18T21:01:30.749Z" },
+    { url = "https://files.pythonhosted.org/packages/0c/04/6cc16162d2d5eb6ad480bb94d41056db3aae16f89929ae846e05c4f6f536/protobuf-7.37.1-cp310-abi3-win32.whl", hash = "sha256:f2451de396a6af66a83f30ee5fdbbe45bd3d1e85f5c3b56b30715140560e5a5e", size = 459864, upload-time = "2026-12-18T21:01:31.807Z" },
+    { url = "https://files.pythonhosted.org/packages/42/58/ad17a11e101083565f338e9d21aa31bff4a10a81cbfec25f3dc6153bee11/protobuf-7.37.1-cp310-abi3-win_amd64.whl", hash = "sha256:95e9203bdda228df098d4edee78602d00d31939189cddebd488e2c3990834cc8", size = 473735, upload-time = "2026-12-18T21:01:33.124Z" },
+    { url = "https://files.pythonhosted.org/packages/f3/bc/b6e53029e29a62f5c1d0390027f4e05232454fa94a4dc888e99aaa7d78ae/protobuf-7.37.1-py3-none-any.whl", hash = "sha256:4bd055200f6efc2ce1a7bdfc73c9849092b2c12b3a3f6be4d39cc1d1c4a7331d", size = 181457, upload-time = "2026-12-18T21:01:34.288Z" },
+]
+
+[[package]]
 name = "pygls"
 version = "2.1.1"
 source = { registry = "https://pypi.org/simple" }
@@ -807,7 +851,11 @@ name = "pyrighter"
 source = { editable = "." }
 default-groups = ["dev", "docstubs", "lochelper"]
 dependencies = [
+    { name = "filelock", version = "4.1.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "filelock", version = "4.7.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
     { name = "nodejs-wheel-binaries" },
+    { name = "protobuf" },
+    { name = "running-process" },
 ]
 
 [package.dev-dependencies]
@@ -821,6 +869,7 @@ dev = [
     { name = "pytest" },
     { name = "pytest-github-actions-annotate-failures" },
     { name = "ruff" },
+    { name = "types-protobuf" },
     { name = "typing-extensions" },
     { name = "zensical", version = "0.0.67", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "zensical", version = "0.1.7", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
@@ -836,7 +885,12 @@ lochelper = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "nodejs-wheel-binaries", specifier = ">=20.13.1" }]
+requires-dist = [
+    { name = "filelock", specifier = ">=3.16" },
+    { name = "nodejs-wheel-binaries", specifier = ">=20.13.1" },
+    { name = "protobuf", specifier = ">=7.34.1" },
+    { name = "running-process", specifier = ">=4.10.20" },
+]
 
 [package.metadata.requires-dev]
 dev = [
@@ -848,6 +902,7 @@ dev = [
     { name = "pytest", specifier = ">=8.2.2" },
     { name = "pytest-github-actions-annotate-failures", specifier = ">=0.2.0" },
     { name = "ruff", specifier = ">=0.2.2" },
+    { name = "types-protobuf" },
     { name = "typing-extensions", specifier = ">=4.12.2" },
     { name = "zensical", specifier = ">=0.0.58" },
     { name = "zizmor", specifier = ">=1.2.0" },
@@ -1033,6 +1088,20 @@ wheels = [
 ]
 
 [[package]]
+name = "running-process"
+version = "4.10.20"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/52/f7/964908fd10f91085d30d292ca20988c4c996ad961e42540967c9b0d90611/running_process-4.10.20.tar.gz", hash = "sha256:a91d6b641afcffcfa51ecb04f0a0a7563fdb0c5f12324bb2143dcf10f40162cf", size = 1733024, upload-time = "2026-10-27T16:15:09.365Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/7f/fc/2822bcd84ddcf1877028fc9c7852ca043228fe4a7adb51538a05afcf12af/running_process-4.10.20-cp310-abi3-macosx_10_12_x86_64.whl", hash = "sha256:2f4102401bc49ba8fac0fafea93a6679772f6014b37b539cda00ec5b59c95d17", size = 3633625, upload-time = "2026-10-27T16:14:52.37Z" },
+    { url = "https://files.pythonhosted.org/packages/c5/b1/f4506c8f50d2a8b6e723bf0f8d7ca0848edc972a043b14f67aba9ac0f519/running_process-4.10.20-cp310-abi3-macosx_11_0_arm64.whl", hash = "sha256:dba20eaf173b3a30641ecc44e23216a8a0923516b9ac2c888554624a67557705", size = 3620146, upload-time = "2026-10-27T16:14:58.098Z" },
+    { url = "https://files.pythonhosted.org/packages/43/7f/3873dad6cf842d92c9687c48156065abd53bfa7692505e84e60bbb1f964e/running_process-4.10.20-cp310-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:ab3c34229a80932a5b9d409ee4b7eafe3db4490307203975281def3c17e113b2", size = 6266895, upload-time = "2026-10-27T16:14:59.924Z" },
+    { url = "https://files.pythonhosted.org/packages/1e/16/8e9e2a2910542ca402e03487efd489828a0811981fb3c12207f0a3b7232b/running_process-4.10.20-cp310-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:c42f46046d88d12c49ca83a1cb54c31add355e79365eee8f3ceb977b3d55bb4b", size = 6720918, upload-time = "2026-10-27T16:15:03.045Z" },
+    { url = "https://files.pythonhosted.org/packages/c1/a9/180665621ab8856d3deead84defee39771dbc79c4138e8a8c1c3a979bb37/running_process-4.10.20-cp310-abi3-win_amd64.whl", hash = "sha256:5b7d5a01d1ea331d295108460930480d9547bf6e0fc061b3d53d59f11b715080", size = 4365099, upload-time = "2026-10-27T16:15:05.515Z" },
+    { url = "https://files.pythonhosted.org/packages/d9/de/26cb290a1003e0a1868854ecf7187799c0a75c0ce1ae20131f2c63dc627c/running_process-4.10.20-cp310-abi3-win_arm64.whl", hash = "sha256:7f9a785c82d66a96645943867a69908d5af7a568e0953591038a9a81a8635759", size = 4057958, upload-time = "2026-10-27T16:15:07.4Z" },
+]
+
+[[package]]
 name = "stamina"
 version = "26.1.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1185,6 +1254,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/68/5d/76f17d96e65e5f163a14e16be5e52e6b86aab549c9fd36a016e731256081/tqdm-4.70.2.tar.gz", hash = "sha256:ade66c02b42aad5b97ae4ac56d6a3811e1bba404be081ae325e95d510f39079c", size = 167685, upload-time = "2026-12-15T20:49:40.688Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/62/3b/1be88874b4a3ba59026e1eb28bf3a1e9b56641162e86cbfd38baeb3282d9/tqdm-4.70.2-py3-none-any.whl", hash = "sha256:5420da0446299e28e4ffacbf567e78f76c304202c830ce2d8333284137ec592e", size = 80326, upload-time = "2026-12-15T20:49:39.306Z" },
+]
+
+[[package]]
+name = "types-protobuf"
+version = "7.37.0.20261223"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/19/89/8d984449a3182363eba7c688de26ffb0449920234b58f985c241db58b37c/types_protobuf-7.37.0.20261223.tar.gz", hash = "sha256:e4d65ce1f6d5aba47c99c62f8ea3c79b39896e4a61ffd53e650f1bb5174f7e7a", size = 72513, upload-time = "2026-12-23T07:58:23.979Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/2d/e8/00e2a749855d8ecdc7da88cab20622ace71a5a985fc465cdc1160c606a30/types_protobuf-7.37.0.20261223-py3-none-any.whl", hash = "sha256:07d61ccf1e2e2ffcb4ae9b1a1062209b84dc74b0596731470a8cd6595f4f3f4d", size = 90710, upload-time = "2026-12-23T07:58:22.757Z" },
 ]
 
 [[package]]
