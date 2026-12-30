@@ -118,6 +118,46 @@ parallel type-checking by default**:
     also skips worker startup when the source totals less than 64 KiB. Passing `--threads` explicitly bypasses
     these size thresholds.
 
+## Reuse analysis between CLI calls
+
+CLI checks require the analysis daemon, including CI and explicit `--threads` runs. The first check starts it
+automatically. Startup or communication failures produce a nonzero exit. There is no disable switch.
+
+```sh
+pyrighter .
+pyrighter .
+pyrighter --daemon-stop
+```
+
+Calls from the same directory with the same arguments, environment and analyzer build reuse parse trees and
+type information. The server serializes requests and retains parallel workers. It exits after five idle minutes.
+`--daemon-stop` stops all servers for the current directory in the current cache location. Up to four invocation
+variants can stay active per directory. A fifth replaces the oldest.
+
+The Python CLI starts a detached process with `running_process.daemon.spawn_daemon`. The client negotiates a
+backend endpoint with the embedded Running Process v2 broker. Both connections use authenticated local IPC.
+The broker keeps a Node analyzer alive on private pipes. While [Running Process #1393](https://github.com/zackees/running-process/pull/1393)
+awaits release, the wheel includes its Python handshake module and MIT license under `pyrighter/_vendor`.
+The broker uses v2's frozen v1 protobuf envelope. No standalone broker executable is required.
+
+Each check refreshes configuration, the Python search path and project membership. Pyrighter checks file contents,
+directory entries and earlier failed lookups. It rechecks edited Python modules and their dependents in memory.
+Structural changes and unverified inputs fall back to fresh analysis or a matching verified diagnostic snapshot.
+Interactive `--watch` owns a persistent foreground analyzer. Neither mode requires a separate zccache daemon.
+Statistics and dependency reports run fresh analysis inside the server.
+
+Diagnostics and input fingerprints persist in `$XDG_CACHE_HOME/pyrighter` (default `~/.cache/pyrighter`).
+The cache contains paths and diagnostic messages, which can include code excerpts. It stores no complete source
+files, environment values or serialized parse trees. Entries are limited to 16 MiB each, four per input set and
+128 MiB total. Stopping the daemon leaves these entries available for the next invocation. A disk hit supplies
+diagnostics only. The next uncached change rebuilds the live program.
+
+Set `PYRIGHTER_DAEMON_TRACE=1` to print the server PID and reuse mode (`cold`, `memory`, `incremental` or `disk`)
+to stderr. The PID belongs to the Node analyzer. Keep the cache directory private (mode `0700` on Unix).
+It also holds the broker address and authentication key while the server is running. Unix uses local sockets
+and Windows uses named pipes. If startup fails, check cache ownership and permissions. If a worker fails,
+the check exits with an error. Run `pyrighter --daemon-stop` to restart the entire workspace on its next check.
+
 ## Incremental CLI checks
 
 Run `pyrighter --watch` to keep the import graph and parsed files in memory. Content edits update the changed modules
