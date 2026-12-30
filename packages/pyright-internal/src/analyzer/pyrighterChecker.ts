@@ -77,6 +77,7 @@ import { KeywordType, OperatorType } from '../parser/tokenizerTypes';
 import { AnalyzerFileInfo } from './analyzerFileInfo';
 import * as ParseTreeUtils from './parseTreeUtils';
 import { ParseTreeWalker } from './parseTreeWalker';
+import { getScopeForNode } from './scopeUtils';
 import { isStubFile } from './sourceMapper';
 import { TypeEvaluator } from './typeEvaluatorTypes';
 import {
@@ -717,8 +718,7 @@ export class PyrighterChecker extends ParseTreeWalker {
         if (
             this._rules.reportArgparseNamespace !== 'none' &&
             this._curFunc()?.isArgparseEdge &&
-            (target.nodeType === ParseNodeType.MemberAccess || target.nodeType === ParseNodeType.Index) &&
-            containsNamespace(this._evaluator.getType(node.d.rightExpr))
+            this._storesNamespace(target, this._evaluator.getType(node.d.rightExpr))
         ) {
             this._reportNamespace(node.d.rightExpr);
         }
@@ -991,6 +991,42 @@ export class PyrighterChecker extends ParseTreeWalker {
         return this._fileInfo.diagnosticRuleSet;
     }
 
+    private _storesNamespace(target: ExpressionNode, type: Type | undefined): boolean {
+        if (!type || !containsNamespace(type)) {
+            return false;
+        }
+        switch (target.nodeType) {
+            case ParseNodeType.TypeAnnotation:
+                return this._storesNamespace(target.d.valueExpr, type);
+            case ParseNodeType.Unpack:
+                return this._storesNamespace(target.d.expr, type);
+            case ParseNodeType.Name:
+                return (
+                    getScopeForNode(target, this._evaluator.getAnalyzerNodeInfoReader())?.getBindingType(
+                        target.d.value
+                    ) !== undefined
+                );
+            case ParseNodeType.Tuple:
+            case ParseNodeType.List: {
+                // parse_known_args() returns (Namespace, list[str]). Only the
+                // destination receiving the namespace needs to stay local.
+                const slots = isClassInstance(type) ? type.priv.tupleTypeArgs : undefined;
+                const items = target.d.items;
+                const star = items.findIndex((item) => item.nodeType === ParseNodeType.Unpack);
+                if (slots && !slots.some((slot) => slot.isUnbounded) && (star >= 0 || slots.length === items.length)) {
+                    return slots.some((slot, index) => {
+                        const dest =
+                            star < 0 || index < star ? index : Math.max(star, items.length - slots.length + index);
+                        return items[dest] && this._storesNamespace(items[dest], slot.type);
+                    });
+                }
+                return items.some((item) => this._storesNamespace(item, type));
+            }
+            default:
+                return target.nodeType === ParseNodeType.MemberAccess || target.nodeType === ParseNodeType.Index;
+        }
+    }
+
     private _checkNamespaceCall(node: CallNode) {
         // Check resolved results, including bound aliases and the tuple from parse_known_*.
         const atEdge = this._curFunc()?.isArgparseEdge;
@@ -1009,6 +1045,14 @@ export class PyrighterChecker extends ParseTreeWalker {
             if (atEdge && isNamespace(type)) {
                 const target = this._calleeFullName(node.d.leftExpr);
                 if (
+                    (target?.startsWith('argparse.ArgumentParser.') &&
+                        [
+                            'parse_args',
+                            'parse_known_args',
+                            'parse_intermixed_args',
+                            'parse_known_intermixed_args',
+                        ].includes(target.slice('argparse.ArgumentParser.'.length)) &&
+                        (arg.d.name?.d.value === 'namespace' || (!arg.d.name && node.d.args[1] === arg))) ||
                     target === 'builtins.hasattr' ||
                     target === 'builtins.isinstance' ||
                     (target === 'builtins.getattr' && getStringLiteral(node.d.args[1]?.d.valueExpr) !== '__dict__') ||
@@ -1024,7 +1068,8 @@ export class PyrighterChecker extends ParseTreeWalker {
     private _isNamespaceConverter(node: CallNode): boolean {
         // A parser-like name alone must never authorize passing a namespace.
         const callee = this._evaluator.getType(node.d.leftExpr);
-        const fn = callee && isFunction(callee) ? callee.shared.declaration?.node : undefined;
+        const implementation = callee && isOverloaded(callee) ? OverloadedType.getImplementation(callee) : callee;
+        const fn = implementation && isFunction(implementation) ? implementation.shared.declaration?.node : undefined;
         if (fn?.nodeType !== ParseNodeType.Function || !fn.d.returnAnnotation) {
             return false;
         }

@@ -29,7 +29,7 @@ def test_help_documents_default_threads():
     assert b"default: auto, up to 8" in result.stdout
 
 
-def test_default_parallel_and_single_thread_override(tmp_path: Path):
+def test_adaptive_parallel_and_single_thread_override(tmp_path: Path):
     for index in range(5):
         _ = (tmp_path / f"mod_{index}.py").write_text(
             f"from __future__ import annotations\n\nVALUE_{index}: int = {index}\n",
@@ -46,9 +46,13 @@ def test_default_parallel_and_single_thread_override(tmp_path: Path):
         errors="replace",
     )
     assert default_run.returncode == 0, default_run.stdout + default_run.stderr
+    assert "Using " not in default_run.stdout
+    _ = (tmp_path / "large.py").write_text("#" * 65536, encoding="utf-8")
+    parallel = run(["pyrighter", "--verbose", "."], cwd=tmp_path, check=False, capture_output=True)
+    assert parallel.returncode == 0, parallel.stdout + parallel.stderr
     if (os.cpu_count() or 1) >= 4:
-        assert "Using " in default_run.stdout
-        assert " threads" in default_run.stdout
+        assert b"Using " in parallel.stdout
+        assert b" threads" in parallel.stdout
 
     single_run = run(
         ["pyrighter", "--verbose", "--threads", "1", "."],

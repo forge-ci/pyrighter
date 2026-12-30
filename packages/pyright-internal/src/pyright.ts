@@ -32,7 +32,6 @@ import {
 } from './analyzer/typeStubGeneration';
 import { writeGeneratedTypeStubFiles } from './analyzer/typeStubOutput';
 import { maxSourceFileSize } from './analyzer/sourceFile';
-import { SourceFileInfo } from './analyzer/sourceFileInfo';
 import { initializeDependencies } from './common/asyncInitialization';
 import { ChokidarFileWatcherProvider } from './common/chokidarFileWatcherProvider';
 import { CommandLineOptions as PyrightCommandLineOptions } from './common/commandLineOptions';
@@ -55,7 +54,7 @@ import { getFileSpec, tryStat } from './common/uri/uriUtils';
 import { PyrightFileSystem } from './pyrightFileSystem';
 import { slogan, toolName } from './constants';
 import pyrighterVersion from './pyrighterVersion.json';
-import { resolveThreadCount, shouldUseSingleThreaded } from './pyrighterThreads';
+import { isSmallProject, resolveThreadCount, shouldUseSingleThreaded } from './pyrighterThreads';
 import version from './version.json';
 import * as core from '@actions/core';
 import * as command from '@actions/core/lib/command';
@@ -605,7 +604,8 @@ async function runSingleThreaded(
     options: PyrightCommandLineOptions,
     service: AnalyzerService,
     minSeverityLevel: SeverityLevel,
-    output: ConsoleInterface
+    output: ConsoleInterface,
+    alreadyConfigured = false
 ) {
     const watch = args.watch !== undefined;
     let typeStubTarget: ResolvedTypeStubTargetWithSources | undefined;
@@ -684,6 +684,12 @@ async function runSingleThreaded(
         }
     });
 
+    // Discovery in runMultiThreaded already scheduled the first analysis.
+    // Its timer runs only after this synchronous callback registration.
+    if (alreadyConfigured) {
+        return exitStatus.promise;
+    }
+
     // This will trigger the analyzer.
     service.setOptions(options);
     if (args.createstub) {
@@ -741,9 +747,14 @@ async function runMultiThreaded(
     const sourceFilesToAnalyze = program.getSourceFileInfoList().filter((info) => info.isTracked);
 
     // Avoid hanging on 0 files or spawning worker processes for tiny file sets.
-    if (shouldUseSingleThreaded(sourceFilesToAnalyze.length, maxThreadCount, explicitThreads)) {
+    if (
+        shouldUseSingleThreaded(sourceFilesToAnalyze.length, maxThreadCount, explicitThreads) ||
+        (!explicitThreads &&
+            isSmallProject(sourceFilesToAnalyze, (file) => tryStat(service.fs, file.uri)?.size ?? Infinity))
+    ) {
         options.languageServerSettings.checkOnlyOpenFiles = false;
-        return runSingleThreaded(args, options, service, minSeverityLevel, output);
+        service.getConfigOptions().checkOnlyOpenFiles = false;
+        return runSingleThreaded(args, options, service, minSeverityLevel, output, true);
     }
 
     // Don't create more workers than there are files.
@@ -753,7 +764,7 @@ async function runMultiThreaded(
     // that files that are next to each other in the directory hierarchy probably
     // have more common imports, so we want to analyze them with the same worker
     // if possible to maximize type cache hits.
-    const affinityQueues: SourceFileInfo[][] = new Array<SourceFileInfo[]>(workerCount);
+    const affinityQueues = new Array<number[]>(workerCount);
     const filesPerAffinityQueue = sourceFilesToAnalyze.length / workerCount;
 
     for (let i = 0; i < sourceFilesToAnalyze.length; i++) {
@@ -762,7 +773,7 @@ async function runMultiThreaded(
             affinityQueues[affinityIndex] = [];
         }
 
-        affinityQueues[affinityIndex].push(sourceFilesToAnalyze[i]);
+        affinityQueues[affinityIndex].push(i);
     }
 
     // Preserve the original affinity order with constant-time removal.
@@ -785,10 +796,8 @@ async function runMultiThreaded(
             const queue = affinityQueues[(workerIndex + i) % affinityQueues.length];
             if (queue.length > 0) {
                 const count = Math.min(16, Math.ceil(queue.length / workerCount));
-                const batch = queue
-                    .splice(-count)
-                    .reverse()
-                    .map((file) => file.uri.toString());
+                // Both sides share the same ordered list. Send only indices.
+                const batch = queue.splice(-count).reverse();
                 sendMessageToWorker(worker, 'analyzeFiles', batch);
                 pendingAnalysisCount++;
                 return;
@@ -928,6 +937,8 @@ function runWorkerMessageLoop(workerNum: number, tempFolderName: string) {
     let service: AnalyzerService | undefined;
     let fileSystem: PyrightFileSystem | undefined;
 
+    let trackedFiles: Uri[] = [];
+
     const sendMessageToParent = (message: string, data: any) => {
         process.send?.(JSON.stringify({ action: message, data: data }));
     };
@@ -975,9 +986,8 @@ function runWorkerMessageLoop(workerNum: number, tempFolderName: string) {
                 // to each file and can emit unrelated completion callbacks.
                 options.languageServerSettings.enableAmbientAnalysis = false;
                 service.setOptions(options);
-                service.backgroundAnalysisProgram.setTrackedFiles(
-                    (messageObj.trackedFiles as string[]).map((path) => Uri.parse(path, serviceProvider!))
-                );
+                trackedFiles = (messageObj.trackedFiles as string[]).map((path) => Uri.parse(path, serviceProvider!));
+                service.backgroundAnalysisProgram.setTrackedFiles(trackedFiles);
                 break;
             }
 
@@ -985,8 +995,8 @@ function runWorkerMessageLoop(workerNum: number, tempFolderName: string) {
                 if (serviceProvider && fileSystem && service) {
                     const batch: FileDiagnostics[] = [];
                     const program = service.backgroundAnalysisProgram.program;
-                    for (const path of messageObj.data as string[]) {
-                        const uri = Uri.parse(path, serviceProvider);
+                    for (const index of messageObj.data as number[]) {
+                        const uri = trackedFiles[index];
 
                         // Check the file's length before attempting to read its full contents.
                         const fileStat = fileSystem.statSync(uri);

@@ -108,13 +108,15 @@ and [Pyrighter #27](https://github.com/forge-ci/pyrighter/issues/27).
 Unlike upstream pyright and basedpyright (which run single-threaded unless `--threads` is passed), **pyrighter enables
 parallel type-checking by default**:
 
--   On hosts with 4+ logical CPUs and 4+ tracked files, pyrighter automatically runs with `min(cpu_count, 8)` worker
+-   On hosts with 4+ logical CPUs and 4+ tracked files, pyrighter can use `min(cpu_count, 8)` worker
     threads — matching the **4.0× speedup** (`27.31s -> 6.90s` at 8 threads, versus `12.59s` with uncapped `auto`)
     measured on [forge-ci/soldr#5559](https://github.com/forge-ci/soldr/issues/5559).
 -   Explicit `--threads <N>` overrides are always respected: pass `--threads 1` to force single-threaded execution, or
     `--threads <N>` to pick an exact worker count.
 -   Modes incompatible with multi-threading (`--watch`, `--stats`, `--dependencies`, `--verifytypes`, `--createstub`) and
-    small runs (`< 4` tracked files) automatically fall back to single-threaded in-process execution.
+    runs with fewer than four files use a single process by default. For up to 128 files, automatic scheduling
+    also skips worker startup when the source totals less than 64 KiB. Passing `--threads` explicitly bypasses
+    these size thresholds.
 
 ## Forge CI policy & fleet transition
 

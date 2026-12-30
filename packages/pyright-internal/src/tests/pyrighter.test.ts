@@ -23,6 +23,7 @@ import { createServiceProvider } from '../common/serviceProviderExtensions';
 import { Uri } from '../common/uri/uri';
 import {
     DEFAULT_MAX_THREADS,
+    isSmallProject,
     resolveAutoThreadCount,
     resolveThreadCount,
     shouldUseSingleThreaded,
@@ -930,4 +931,14 @@ test('reportFileTooLong: 1500 ok, 1501..2000 warning, 2001+ error, custom thresh
         disabled.service.dispose();
         disabled.tempFile.dispose();
     }
+});
+
+test('small project scheduling bounds metadata reads and stops at the size limit', () => {
+    const sizeOf = jest.fn((size: number) => size);
+    expect(isSmallProject(Array(129).fill(1), sizeOf)).toBe(false);
+    expect(sizeOf).not.toHaveBeenCalled();
+    expect(isSmallProject([65536, 1], sizeOf)).toBe(false);
+    expect(sizeOf).toHaveBeenCalledTimes(1);
+    expect(isSmallProject([1, 65534], sizeOf)).toBe(true);
+    expect(isSmallProject([Infinity], sizeOf)).toBe(false);
 });
