@@ -9,14 +9,93 @@ env:
 
 on:
   push:
+    branches: [main]
+    paths: ['packages/pyright-internal/src/pyrighterVersion.json']
+  schedule:
+    - cron: '23 5 * * *'
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'schedule' }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  # ci-plan: build/ci_release_plan.py::ReleasePlan
+  release-plan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      plan: ${{ steps.decide.outputs.plan }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: github.event_name == 'push'
+        with:
+          ref: ${{ github.event.before }}
+          path: previous
+          sparse-checkout: packages/pyright-internal/src/pyrighterVersion.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - id: decide
+        run: python3 build/ci_release_plan.py
+
+  product-tests:
+    needs: release-plan
+    if: ${{ fromJSON(needs.release-plan.outputs.plan).run_tests }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-latest]
+
+    name: Test ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - run: ./gg.cmd uv sync
+
+      # pyrighter: prove the latest release on PyPI installs and runs on every OS (`uvx pyrighter --version`)
+      - name: smoke test the published pyrighter from PyPI
+        shell: bash
+        run: ./gg.cmd uv tool run --refresh pyrighter --version | tee pypi-version.txt && grep -q "more right than pyright" pypi-version.txt
+
+      - name: python tests
+        run: ./gg.cmd uv run npm run test-python -- -m "not needs_all_docstubs"
+
+      - name: npm test (pyright-internal)
+        run: ../../gg.cmd uv run npm test
+        working-directory: packages/pyright-internal
+
+      - name: Resolve uv venv python path
+        run: ./gg.cmd uv run python -c "import os, sys; open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8').write('python_venv_path=' + sys.executable + chr(10))"
+
+      - name: Echo python_venv_path
+        run: |
+          echo python_venv_path=${{env.python_venv_path}}
+
+      - name: Run import tests with venv
+        env:
+          CI_IMPORT_TEST_VENVPATH: '../../'
+          CI_IMPORT_TEST_VENV: '.venv'
+        run: ../../gg.cmd pnpm run test:imports
+        working-directory: packages/pyright-internal
+
+      - name: Run import tests with pythonpath
+        env:
+          CI_IMPORT_TEST_PYTHONPATH: ${{env.python_venv_path}}
+        run: ../../gg.cmd pnpm run test:imports
+        working-directory: packages/pyright-internal
+
   generate-docstubs-linux:
+    needs: release-plan
+    if: ${{ fromJSON(needs.release-plan.outputs.plan).run_release }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
