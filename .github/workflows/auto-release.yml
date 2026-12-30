@@ -18,8 +18,8 @@ concurrency:
 jobs:
   generate-docstubs-linux:
     runs-on:
-      group: forge-pool-repo-1484305490
-      labels: [self-hosted, forge-pool]
+      group: Dell-NixOS
+      labels: ${{ fromJSON(vars.FORGE_POOL_LABELS) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -61,8 +61,8 @@ jobs:
     # basedpyright's names (see PYRIGHTER_PATCHES.md).
     needs: generate-docstubs-windows
     runs-on:
-      group: forge-pool-repo-1484305490
-      labels: [self-hosted, forge-pool]
+      group: Dell-NixOS
+      labels: ${{ fromJSON(vars.FORGE_POOL_LABELS) }}
     environment: pypi
     permissions:
       contents: write # publish universal py3-none-any wheel to GitHub Releases
