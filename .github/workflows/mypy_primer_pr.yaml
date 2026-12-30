@@ -41,7 +41,7 @@ permissions: {}
 jobs:
   mypy_primer:
     name: Run mypy_primer on PR
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.pull_request.head.repo.full_name == github.repository && vars.FORGE_POOL_LABELS != '' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-latest' }}
     permissions:
       contents: read
     strategy:

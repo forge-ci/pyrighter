@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   generate-docstubs-linux:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.FORGE_POOL_LABELS != '' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -58,7 +58,7 @@ jobs:
     # Marketplace, Open VSX and GitHub-release publishing were removed so this fork can never publish under
     # basedpyright's names (see PYRIGHTER_PATCHES.md).
     needs: generate-docstubs-windows
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.FORGE_POOL_LABELS != '' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-latest' }}
     environment: pypi
     permissions:
       contents: write # publish universal py3-none-any wheel to GitHub Releases

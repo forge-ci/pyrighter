@@ -15,7 +15,7 @@ jobs:
   # ci-plan: build/ci_benchmark_plan.py::BenchmarkTriggerPlan
   plan:
     name: Compute benchmark trigger plan
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.FORGE_POOL_LABELS != '' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-latest' }}
     permissions:
       contents: read # read build/ci_benchmark_plan.py
     outputs:
@@ -33,7 +33,7 @@ jobs:
     name: Authorize benchmark request
     needs: [plan]
     if: ${{ fromJSON(needs.plan.outputs.plan).should_trigger }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.FORGE_POOL_LABELS != '' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-latest' }}
     permissions:
       actions: write # zizmor: ignore[excessive-permissions] from upstream
       contents: read # read repository metadata for workflow dispatch
@@ -64,6 +64,10 @@ jobs:
               repo: context.repo.repo,
               pull_number: context.issue.number,
             })
+            if (pullRequest.data.head.repo?.full_name !== context.payload.repository.full_name) {
+              core.notice('Fork code cannot run on the Forge benchmark runner')
+              return
+            }
             if (!pullRequest.data.merge_commit_sha) {
               core.setFailed('The pull request does not have a merge commit to benchmark')
               return
