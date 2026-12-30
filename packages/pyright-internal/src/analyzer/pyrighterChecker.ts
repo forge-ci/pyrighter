@@ -277,6 +277,7 @@ export class PyrighterChecker extends ParseTreeWalker {
     private readonly _edgeEnumFullNames = new Set<string>();
     private readonly _mutationIndexNodes = new Set<number>();
     private readonly _checkedDictLiterals = new Set<number>();
+    private readonly _calleeNames = new Map<number, string | undefined>();
     private readonly _checkedKwargDictCalls = new Set<number>();
     private readonly _checkedAnnotations = new Set<number>();
     private readonly _safeDeserializerRanges: Range[] = [];
@@ -838,8 +839,7 @@ export class PyrighterChecker extends ParseTreeWalker {
         if (this._rules.reportDictRecord !== 'none') {
             this._checkInlineJsonDumpCall(node);
             if (!this._checkedKwargDictCalls.has(node.id)) {
-                const expectedType = this._evaluator.getExpectedType(node)?.type;
-                this._checkDictKwargCall(node, expectedType);
+                this._checkDictKwargCall(node, undefined);
             }
         }
         if (this._rules.reportUntypedDictAccess !== 'none') {
@@ -2070,6 +2070,7 @@ export class PyrighterChecker extends ParseTreeWalker {
             return;
         }
         this._checkedKwargDictCalls.add(node.id);
+        expectedType ??= this._evaluator.getExpectedType(node)?.type;
 
         if (expectedType && allowsRecordLiteralByExpectedType(expectedType)) {
             return;
@@ -2467,6 +2468,14 @@ export class PyrighterChecker extends ParseTreeWalker {
     // ---------------------------------------------------------------- callee resolution
 
     private _calleeFullName(callee: ExpressionNode): string | undefined {
+        // Several independent rules inspect the same call during this file's walk.
+        if (!this._calleeNames.has(callee.id)) {
+            this._calleeNames.set(callee.id, this._resolveCalleeName(callee));
+        }
+        return this._calleeNames.get(callee.id);
+    }
+
+    private _resolveCalleeName(callee: ExpressionNode): string | undefined {
         const calleeType = this._evaluator.getType(callee);
         if (!calleeType) {
             return undefined;

@@ -755,6 +755,8 @@ async function runMultiThreaded(
         affinityQueues[affinityIndex].push(sourceFilesToAnalyze[i]);
     }
 
+    // Preserve the original affinity order with constant-time removal.
+    affinityQueues.forEach((queue) => queue.reverse());
     output.info(`Found ${sourceFilesToAnalyze.length} files to analyze`);
     output.info(`Using ${workerCount} threads`);
 
@@ -773,7 +775,7 @@ async function runMultiThreaded(
         for (let i = 0; i < affinityQueues.length; i++) {
             const affinityIndex = (workerIndex + i) % affinityQueues.length;
             if (affinityQueues[affinityIndex].length > 0) {
-                nextFileToAnalyze = affinityQueues[affinityIndex].shift()!;
+                nextFileToAnalyze = affinityQueues[affinityIndex].pop()!;
                 break;
             }
         }
@@ -814,6 +816,10 @@ async function runMultiThreaded(
         }
     };
 
+    // Discover once in the parent. Workers still need the complete set of
+    // tracked modules to distinguish project imports from library code.
+    const trackedFiles = sourceFilesToAnalyze.map((file) => file.uri.toString());
+    const setupMessage = JSON.stringify({ action: 'setOptions', data: options, trackedFiles });
     // Launch worker processes.
     for (let i = 0; i < workerCount; i++) {
         const mainModulePath = process.mainModule!.filename;
@@ -885,7 +891,7 @@ async function runMultiThreaded(
             exitStatus.resolve(ExitStatus.FatalError);
         });
 
-        sendMessageToWorker(worker, 'setOptions', options);
+        worker.send(setupMessage);
         workers.push(worker);
 
         // Tell the worker to analyze the next file.
@@ -915,7 +921,6 @@ function runWorkerMessageLoop(workerNum: number, tempFolderName: string) {
     let serviceProvider: ServiceProvider | undefined;
     let service: AnalyzerService | undefined;
     let fileSystem: PyrightFileSystem | undefined;
-    let lastOpenFileUri: Uri | undefined;
 
     const sendMessageToParent = (message: string, data: any) => {
         process.send?.(JSON.stringify({ action: message, data: data }));
@@ -956,25 +961,17 @@ function runWorkerMessageLoop(workerNum: number, tempFolderName: string) {
                     hostFactory: () => new FullAccessHost(serviceProvider!),
                     // Refresh service 2 seconds after the last library file change is detected.
                     libraryReanalysisTimeProvider: () => 2 * 1000,
-                    shouldRunAnalysis: () => true,
+                    shouldRunAnalysis: () => false,
+                    skipScanningUserFiles: true,
                 });
 
-                service.setCompletionCallback((results) => {
-                    // We're interested only in diagnostics for the last open file.
-                    const fileDiags = results.diagnostics.filter((fileDiag) =>
-                        fileDiag.fileUri.equals(lastOpenFileUri)
-                    );
-
-                    // Convert JSON-compatible format.
-                    const resultsObj = {
-                        ...results,
-                        diagnostics: fileDiags.map((fileDiag) => FileDiagnostics.toJsonObj(fileDiag)),
-                    };
-
-                    sendMessageToParent('analysisResults', resultsObj);
-                });
-
+                // Workers receive one request at a time. The editor timer adds a delay
+                // to each file and can emit unrelated completion callbacks.
+                options.languageServerSettings.enableAmbientAnalysis = false;
                 service.setOptions(options);
+                service.backgroundAnalysisProgram.setTrackedFiles(
+                    (messageObj.trackedFiles as string[]).map((path) => Uri.parse(path, serviceProvider!))
+                );
                 break;
             }
 
@@ -994,8 +991,14 @@ function runWorkerMessageLoop(workerNum: number, tempFolderName: string) {
 
                     const fileContents = fileSystem.readFileSync(uri, 'utf8');
 
-                    lastOpenFileUri = uri;
-                    service?.setFileOpened(uri, /* version */ 1, fileContents);
+                    service.setFileOpened(uri, /* version */ 1, fileContents);
+                    const program = service.backgroundAnalysisProgram.program;
+                    program.analyzeFile(uri);
+                    const diagnostics = program.getDiagnostics(service.getConfigOptions(), false, uri);
+                    sendMessageToParent('analysisResults', {
+                        fatalErrorOccurred: false,
+                        diagnostics: diagnostics.map((file) => FileDiagnostics.toJsonObj(file)),
+                    });
                 }
                 break;
             }
