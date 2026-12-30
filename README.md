@@ -76,6 +76,7 @@ Annotate the return with a dataclass, NamedTuple, or union of these records, inc
 ```python
 from argparse import ArgumentParser
 from dataclasses import dataclass
+from typing import cast
 
 
 @dataclass(frozen=True)
@@ -85,9 +86,9 @@ class Args:
 
 def parse_args() -> Args:
     parser = ArgumentParser()
-    parser.add_argument("--sha", required=True)
+    _ = parser.add_argument("--sha", required=True)
     raw = parser.parse_args()
-    sha: object = raw.sha
+    sha = cast(object, raw.sha)
     if not isinstance(sha, str) or not sha:
         parser.error("--sha must be a nonempty string")
     return Args(sha)
