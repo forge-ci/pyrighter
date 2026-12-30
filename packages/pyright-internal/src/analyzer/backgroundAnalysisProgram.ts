@@ -157,7 +157,8 @@ export class BackgroundAnalysisProgram {
 
     markFilesDirty(fileUris: Uri[], evenIfContentsAreSame: boolean) {
         this._backgroundAnalysis?.markFilesDirty(fileUris, evenIfContentsAreSame);
-        this._program.markFilesDirty(fileUris, evenIfContentsAreSame);
+        // A background worker maintains its own snapshot.
+        return this._program.markFilesDirty(fileUris, evenIfContentsAreSame) || !!this._backgroundAnalysis;
     }
 
     writeBaseline = (

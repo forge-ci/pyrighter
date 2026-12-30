@@ -1044,3 +1044,33 @@ function getRegisteredLibraryFileWatchers(root: string, extraPaths: string[], ex
 
     return state.testFS.fileWatchers;
 }
+
+test('overlapping CLI watcher batches reuse unchanged parse results', () => {
+    const state = parseAndGetTestState(
+        `
+// @filename: open.py
+//// # the harness opens the first file in the editor
+
+// @filename: edited.py
+//// x = 1  # /*edited*/
+
+// @filename: other.py
+//// y = 1  # /*other*/
+`,
+        '/projectRoot'
+    ).state;
+    const program = state.workspace.service.test_program;
+    const edited = state.getMarkerByName('edited').fileUri;
+    const other = state.getMarkerByName('other').fileUri;
+    const untouched = program.getParseResults(other)?.parserOutput.parseTree;
+    const original = program.getParseResults(edited)?.parserOutput.parseTree;
+    assert(untouched && original);
+    state.testFS.writeFileSync(edited, 'x = 2');
+    assert.strictEqual(program.markFilesDirty([edited, other], false), true);
+    const updated = program.getParseResults(edited)?.parserOutput.parseTree;
+    assert(updated && updated !== original);
+    assert.strictEqual(program.markFilesDirty([edited], false), false);
+    assert(program.getParseResults(edited)?.parserOutput.parseTree === updated);
+    assert(program.getParseResults(other)?.parserOutput.parseTree === untouched);
+    state.dispose();
+});

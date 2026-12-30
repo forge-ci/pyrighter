@@ -51,6 +51,7 @@ import { getStdin } from './common/streamUtils';
 import { Position, Range, isEmptyRange } from './common/textRange';
 import { Uri } from './common/uri/uri';
 import { getFileSpec, tryStat } from './common/uri/uriUtils';
+import { watchSourceEdits } from './common/zccacheWatcher';
 import { PyrightFileSystem } from './pyrightFileSystem';
 import { slogan, toolName } from './constants';
 import pyrighterVersion from './pyrighterVersion.json';
@@ -456,7 +457,7 @@ async function processArgs(): Promise<ExitStatus> {
     // up the JSON output, which goes to stdout.
     const output = args.outputjson ? new StderrConsole(logLevel) : new StandardConsole(logLevel);
     const fileSystem = new PyrightFileSystem(
-        createFromRealFileSystem(tempFile, output, new ChokidarFileWatcherProvider(output))
+        createFromRealFileSystem(tempFile, output, new ChokidarFileWatcherProvider(output, args.watch !== undefined))
     );
 
     const serviceProvider = createServiceProvider(fileSystem, output, tempFile);
@@ -486,6 +487,7 @@ async function processArgs(): Promise<ExitStatus> {
         // Refresh service 2 seconds after the last library file change is detected.
         libraryReanalysisTimeProvider: () => 2 * 1000,
         skipScanningUserFiles: !!args.createstub,
+        watchSourceEdits: watch ? watchSourceEdits : undefined,
         shouldRunAnalysis: () => true,
     });
 
@@ -709,7 +711,9 @@ async function runSingleThreaded(
             return exitStatus.promise;
         }
     }
-    service.enumerateSourceFiles(0);
+    if (!watch) {
+        service.enumerateSourceFiles(0);
+    }
 
     return await exitStatus.promise;
 }

@@ -12,6 +12,7 @@ export type FileWatcherEventType = 'add' | 'addDir' | 'change' | 'unlink' | 'unl
 export type FileWatcherEventHandler = (eventName: FileWatcherEventType, path: string, stats?: Stats) => void;
 
 export interface FileWatcher {
+    readonly ready?: Promise<void>;
     close(): void;
 }
 

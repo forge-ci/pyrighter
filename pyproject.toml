@@ -201,6 +201,7 @@ ignore = [
     "node_modules",
     ".venv",
     "mypy_primer/build",
+    "_vender",
 ]
 exclude = [
     "pyrighter/dist",
@@ -209,6 +210,7 @@ exclude = [
     "node_modules",
     ".venv",
     "mypy_primer/build",
+    "_vender",
 ]
 reportImplicitStringConcatenation = false # conflicts with ruff formatter
 reportIncompatibleUnannotatedOverride = 'error'
@@ -228,6 +230,7 @@ line-length = 100
 preview = true
 unsafe-fixes = true
 extend-exclude = [
+    "_vender",
     "packages/pyright-internal/typeshed-fallback",
     "docstubs",
     "packages/pyright-internal/src/typeServer",

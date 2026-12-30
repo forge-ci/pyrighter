@@ -1,3 +1,6 @@
 [submodule "mypy_primer"]
 	path = mypy_primer
 	url = https://github.com/detachHead/mypy_primer
+[submodule "_vender/zccache"]
+	path = _vender/zccache
+	url = https://github.com/forge-ci/zccache.git
