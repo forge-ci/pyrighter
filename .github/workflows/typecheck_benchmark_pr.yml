@@ -4,7 +4,7 @@ run-name: 'Type checker benchmark for PR #${{ inputs.pr_number }}'
 permissions: {}
 
 env:
-  BENCHMARK_RUNNER_CLASS: 'github-ubuntu-latest'
+  BENCHMARK_RUNNER_CLASS: ${{ vars.FORGE_POOL_LABELS != '' && 'forge-pool-linux-x64' || 'github-ubuntu-latest' }}
   NODE_VERSION: '24.15.0'
   PYTHON_VERSION: '3.14.6'
 
@@ -35,7 +35,7 @@ concurrency:
 jobs:
   benchmark:
     name: Compare Pyright performance
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.FORGE_POOL_LABELS != '' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-latest' }}
     timeout-minutes: 180
     permissions:
       contents: read
@@ -136,7 +136,7 @@ jobs:
     name: Comment benchmark results
     needs: benchmark
     if: ${{ always() }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.FORGE_POOL_LABELS != '' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-latest' }}
     permissions:
       actions: read # idk
       contents: read # idk
