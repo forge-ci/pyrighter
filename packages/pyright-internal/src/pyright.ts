@@ -57,7 +57,7 @@ import { Uri } from './common/uri/uri';
 import { getFileSpec, tryStat } from './common/uri/uriUtils';
 import { watchSourceEdits } from './common/zccacheWatcher';
 import { PyrightFileSystem } from './pyrightFileSystem';
-import { configureSpareWorkers } from './spareWorkers';
+import { configureSpareWorkers, countSpareWorkers } from './spareWorkers';
 import { workerSetup } from './workerPool';
 import { slogan, toolName } from './constants';
 import pyrighterVersion from './pyrighterVersion.json';
@@ -548,6 +548,8 @@ async function processArgs(persistent?: PersistentAnalysis): Promise<ExitStatus>
         const scheduler: Scheduler = {
             workers(selection) {
                 const total = selection?.missing.length ?? files.length;
+                // Spares have already started and loaded common modules, so even one file is faster there.
+                const spares = selection ? Math.min(countSpareWorkers(), threadCount, total) : 0;
                 const parallel =
                     !shouldUseSingleThreaded(total, threadCount, explicit) &&
                     (selection
@@ -555,10 +557,10 @@ async function processArgs(persistent?: PersistentAnalysis): Promise<ExitStatus>
                         : explicit ||
                           !isSmallProject(files, (file) => tryStat(service.fs, file.uri)?.size ?? Infinity));
                 if (!parallel) {
-                    return 0;
+                    return spares;
                 }
                 const limit = Math.min(threadCount, total);
-                const count = selection ? resolveWorkerCount(selection.estimate, limit) : limit;
+                const count = selection ? Math.max(spares, resolveWorkerCount(selection.estimate, limit)) : limit;
                 output.info('Found ' + total + ' files to analyze');
                 output.info('Using ' + count + ' threads');
                 return count;

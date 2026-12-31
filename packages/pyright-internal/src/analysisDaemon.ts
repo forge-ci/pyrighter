@@ -92,6 +92,7 @@ export async function serve(run: (state: PersistentAnalysis) => Promise<number>)
                 state.clear();
             }
             process.stdout.write(JSON.stringify(reply) + '\n');
+            state.save();
             if (reply.status <= 1 && state.checkedInProcess) {
                 // After the reply, so the caller does not wait for it.
                 setImmediate(saveCodeCache);

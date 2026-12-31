@@ -278,8 +278,9 @@ def _serve(path: Path) -> None:
                 _dispatch(bootstrap.service, broker, backend, process.stdin, process.stdout)
             finally:
                 process.stdin.close()
-                if path.exists() and _Endpoint.load(path).key == bootstrap.key:
-                    path.unlink()
+                with suppress(FileNotFoundError):
+                    if _Endpoint.load(path).key == bootstrap.key:
+                        _discard(path)
 
 
 @contextmanager
@@ -376,10 +377,20 @@ def _start(path: Path, args: list[str]) -> _Endpoint:
             path.with_suffix(".startup").unlink(missing_ok=True)
 
 
+def _discard(path: Path) -> None:
+    """Delete an endpoint. Windows refuses while the other side reads it to do the same."""
+    for _ in range(100):
+        with suppress(PermissionError):
+            path.unlink(missing_ok=True)
+            return
+        time.sleep(0.02)
+    path.unlink(missing_ok=True)
+
+
 def _stop(path: Path) -> None:
     with suppress(FileNotFoundError, ConnectionRefusedError):
         _ = _Endpoint.load(path).request(b"stop")
-    path.unlink(missing_ok=True)
+    _discard(path)
 
 
 def _start_or_stop(

@@ -50,6 +50,7 @@ export class PersistentAnalysis {
     private _live?: LiveAnalysis;
     private _pool?: WorkerPool;
     private _ledger?: { key: string; ledger: CheckLedger };
+    private _unsaved?: () => void;
     mode = 'cold';
     // This process has run the checker, so its bytecode is worth keeping.
     checkedInProcess = false;
@@ -60,6 +61,12 @@ export class PersistentAnalysis {
         this._pool?.close();
         this._pool = undefined;
         this._disposeLive();
+    }
+
+    /** Stores new verdicts. The caller need not wait for it, because a lost ledger only costs time. */
+    save() {
+        this._unsaved?.();
+        this._unsaved = undefined;
     }
 
     /** Reduces an idle analyzer to a few warm workers. */
@@ -164,7 +171,7 @@ export class PersistentAnalysis {
             this.clear();
             this._ledger = undefined;
         } else if (ledger.isDirty) {
-            store.save(ledgerKey, ledger);
+            this._unsaved = () => store.save(ledgerKey, ledger);
         }
         if (this._live?.service !== service) {
             service.dispose();

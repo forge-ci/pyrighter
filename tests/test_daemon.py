@@ -31,7 +31,7 @@ class Workspace:
     def check(self, mode: str, code: int) -> bytes:
         result = self.cli("--outputjson", ".")
         assert result.returncode == code, result.stdout + result.stderr
-        assert f" {mode}\n".encode() in result.stderr, result.stderr
+        assert result.stderr.split()[-1] == mode.encode(), result.stderr
         return result.stdout
 
     def stop(self) -> None:

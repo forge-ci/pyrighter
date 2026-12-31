@@ -11,6 +11,10 @@ export function configureSpareWorkers(setup: string) {
     });
 }
 
+export function countSpareWorkers() {
+    return host.pyrighterSpareWorkers?.filter((worker) => worker.connected).length ?? 0;
+}
+
 /** Claims up to `count` configured workers and stops the others. */
 export function takeSpareWorkers(count: number): ChildProcess[] {
     const workers = (host.pyrighterSpareWorkers ?? []).filter((worker) => worker.connected);
