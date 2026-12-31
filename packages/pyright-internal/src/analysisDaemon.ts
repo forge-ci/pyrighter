@@ -1,5 +1,5 @@
-// A single broker owns this pipe and serializes checks. No application
-// request can change the analyzer arguments, working directory or environment.
+// A single broker owns this pipe and serializes checks. A request carries its caller's environment.
+// It cannot change the analyzer arguments or working directory.
 import * as os from 'os';
 import { createInterface } from 'readline';
 import { format } from 'util';
@@ -8,7 +8,7 @@ import { PersistentAnalysis } from './analysisCache';
 import { saveCodeCache, setCodeCachePath } from './codeCache';
 import { takeSpareWorkers } from './spareWorkers';
 
-// Node's Console class is unavailable in a process restored from a startup snapshot.
+// Collects console output for the reply instead of the broker's pipe.
 function captureConsole(stdout: (text: string) => void, stderr: (text: string) => void): Console {
     const out = (...args: unknown[]) => stdout(format(...args) + '\n');
     const err = (...args: unknown[]) => stderr(format(...args) + '\n');
