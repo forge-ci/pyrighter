@@ -695,6 +695,26 @@
       "title": "Controls reporting of Python files exceeding `fileMaxLinesWarn` (default 1500, warning) or `fileMaxLinesError` (default 2000, error) lines (pyrighter)",
       "default": "none"
     },
+    "reportPlatformSpecificMember": {
+      "$ref": "#/definitions/diagnostic",
+      "title": "Controls reporting of members that do not exist on the current platform, such as unguarded `ctypes.windll` on Linux (pyrighter)",
+      "default": "none"
+    },
+    "reportModuleAttributeReassignment": {
+      "$ref": "#/definitions/diagnostic",
+      "title": "Controls reporting of assignments that replace a function or class of another module (pyrighter)",
+      "default": "none"
+    },
+    "reportUninitializedAugmentedAttribute": {
+      "$ref": "#/definitions/diagnostic",
+      "title": "Controls reporting of attributes that only augmented assignments define (pyrighter)",
+      "default": "none"
+    },
+    "reportReadOnlyOverride": {
+      "$ref": "#/definitions/diagnostic",
+      "title": "Controls reporting of methods and frozen dataclass fields that override a writable attribute (pyrighter)",
+      "default": "none"
+    },
     "reportEmptyAbstractUsage": {
       "$ref": "#/definitions/diagnostic",
       "title": "Controls reporting of attempted instantiation of an empty abstract class",
@@ -1170,6 +1190,18 @@
     },
     "reportFileTooLong": {
       "$ref": "#/definitions/reportFileTooLong"
+    },
+    "reportPlatformSpecificMember": {
+      "$ref": "#/definitions/reportPlatformSpecificMember"
+    },
+    "reportModuleAttributeReassignment": {
+      "$ref": "#/definitions/reportModuleAttributeReassignment"
+    },
+    "reportUninitializedAugmentedAttribute": {
+      "$ref": "#/definitions/reportUninitializedAugmentedAttribute"
+    },
+    "reportReadOnlyOverride": {
+      "$ref": "#/definitions/reportReadOnlyOverride"
     },
     "pyrighterRules": {
       "$ref": "#/definitions/diagnostic",
@@ -1698,6 +1730,18 @@
           },
           "reportFileTooLong": {
             "$ref": "#/definitions/reportFileTooLong"
+          },
+          "reportPlatformSpecificMember": {
+            "$ref": "#/definitions/reportPlatformSpecificMember"
+          },
+          "reportModuleAttributeReassignment": {
+            "$ref": "#/definitions/reportModuleAttributeReassignment"
+          },
+          "reportUninitializedAugmentedAttribute": {
+            "$ref": "#/definitions/reportUninitializedAugmentedAttribute"
+          },
+          "reportReadOnlyOverride": {
+            "$ref": "#/definitions/reportReadOnlyOverride"
           },
           "extraPaths": {
             "$ref": "#/definitions/extraPaths"

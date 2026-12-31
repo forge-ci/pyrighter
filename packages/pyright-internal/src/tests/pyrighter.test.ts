@@ -10,10 +10,17 @@
 import * as fs from 'fs';
 import * as path from 'path';
 
+import * as platformAvailability from '../analyzer/platformAvailability';
 import { AnalyzerService } from '../analyzer/service';
 import { baselineFilePath, BaselineHandler } from '../baseline';
 import { CommandLineOptions } from '../common/commandLineOptions';
-import { BasedConfigOptions, ConfigOptions, DiagnosticRuleSet, matchFileSpecs } from '../common/configOptions';
+import {
+    BasedConfigOptions,
+    ConfigOptions,
+    DiagnosticRuleSet,
+    matchFileSpecs,
+    PythonPlatform,
+} from '../common/configOptions';
 import { NullConsole } from '../common/console';
 import { DiagnosticCategory } from '../common/diagnostic';
 import { DiagnosticRule } from '../common/diagnosticRules';
@@ -53,6 +60,10 @@ const pyrighterRules: DiagnosticRule[] = [
     DiagnosticRule.reportSpaceJoinCliArgs,
     DiagnosticRule.reportTestImportlibReload,
     DiagnosticRule.reportFileTooLong,
+    DiagnosticRule.reportPlatformSpecificMember,
+    DiagnosticRule.reportModuleAttributeReassignment,
+    DiagnosticRule.reportUninitializedAugmentedAttribute,
+    DiagnosticRule.reportReadOnlyOverride,
 ];
 
 function expectedFromMarkers(sample: string) {
@@ -121,6 +132,23 @@ test('reportDictRecord and reportTupleRecord (PY-002 reconciled)', () => {
         analyzeWithRules(sample, [DiagnosticRule.reportDictRecord, DiagnosticRule.reportTupleRecord]),
         { errors: expectedFromMarkers(sample) }
     );
+});
+
+test('ty parity: diagnostics that ty reports and pyright does not', () => {
+    const sample = 'pyrighter_ty_parity.py';
+    const rules = [
+        DiagnosticRule.reportPlatformSpecificMember,
+        DiagnosticRule.reportModuleAttributeReassignment,
+        DiagnosticRule.reportUninitializedAugmentedAttribute,
+        DiagnosticRule.reportReadOnlyOverride,
+    ];
+    // The sample's expectations are those of a check that runs on Linux.
+    const hostPlatform = jest.spyOn(platformAvailability, 'getHostPlatform').mockReturnValue(PythonPlatform.Linux);
+    try {
+        validateResultsButBased(analyzeWithRules(sample, rules), { errors: expectedFromMarkers(sample) });
+    } finally {
+        hostPlatform.mockRestore();
+    }
 });
 
 test('Slice A: stringly-typed closed sets, fields, Enum .value/.name, Literal unions, StrEnum', () => {

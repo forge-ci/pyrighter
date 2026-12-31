@@ -79,6 +79,7 @@ import * as ParseTreeUtils from './parseTreeUtils';
 import { ParseTreeWalker } from './parseTreeWalker';
 import { getScopeForNode } from './scopeUtils';
 import { isStubFile } from './sourceMapper';
+import { TyParityChecker } from './tyParityChecker';
 import { TypeEvaluator } from './typeEvaluatorTypes';
 import {
     ClassType,
@@ -328,6 +329,8 @@ export class PyrighterChecker extends ParseTreeWalker {
         if (fileInfo.isStubFile) {
             return;
         }
+        TyParityChecker.check(evaluator, fileInfo, moduleNode);
+
         const rules = fileInfo.diagnosticRuleSet;
         const hasRuntimeRule =
             rules.reportSysPathMutation !== 'none' ||

@@ -1872,7 +1872,11 @@
         "reportOsSystemCall": "`{name}()` spawns a shell with no way to bound, drain, or safely quote arguments. Use `subprocess.run(...)` with an argv list (or `RunningProcess`) instead",
         "reportSpaceJoinCliArgs": "Joining CLI argument sequence `{name}` with `\" \".join(...)` corrupts arguments containing spaces. Use `shlex.join({name})` for display or iterate the sequence directly",
         "reportTestImportlibReload": "`importlib.reload()` inside a test rebuilds classes and enums, breaking identity checks (`Enum.A == Enum.A`). Use `monkeypatch` instead",
-        "reportFileTooLong": "File has {lines} lines, exceeding the {limit}-line limit. Split it into smaller, focused modules"
+        "reportFileTooLong": "File has {lines} lines, exceeding the {limit}-line limit. Split it into smaller, focused modules",
+        "reportPlatformSpecificMember": "`{name}` is not available on platform \"{platform}\". Guard the access with `sys.platform`.",
+        "reportModuleAttributeReassignment": "Assigning to `{module}.{name}` replaces the {kind} that the module declares for every user of it. Pass the replacement in, or use a scoped patch helper.",
+        "reportUninitializedAugmentedAttribute": "Attribute `{name}` of `{type}` is only assigned with augmented assignments, so nothing initializes it. Declare or initialize it in the class.",
+        "reportReadOnlyOverride": "`{name}` is writable in base class `{base}`, but this override cannot be assigned to."
     },
     "DiagnosticAddendum": {
         "annotatedNotAllowed": {
