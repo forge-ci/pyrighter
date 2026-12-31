@@ -82,6 +82,9 @@ export function isSmallProject<T>(files: readonly T[], sizeOf: (file: T) => numb
 // more in startup than they save.
 export const MIN_WORKER_COST_MS = 400;
 
+// Work per warm worker that justifies starting more of them.
+export const WARM_WORKER_BACKLOG_MS = 2500;
+
 export function resolveWorkerCount(estimatedMs: number, maxThreadCount: number): number {
     return Math.max(1, Math.min(maxThreadCount, Math.ceil(estimatedMs / MIN_WORKER_COST_MS)));
 }

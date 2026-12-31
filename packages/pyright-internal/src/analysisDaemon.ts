@@ -1,5 +1,6 @@
 // A single broker owns this pipe and serializes checks. No application
 // request can change the analyzer arguments, working directory or environment.
+import * as os from 'os';
 import { createInterface } from 'readline';
 import { format } from 'util';
 
@@ -21,6 +22,24 @@ function captureConsole(stdout: (text: string) => void, stderr: (text: string) =
     });
 }
 
+// Reuse one analyzer for callers with different environments. Interpreter discovery reads the current one.
+export function replaceEnvironment(env: Record<string, string>) {
+    for (const name of Object.keys(process.env)) {
+        if (!(name in env)) {
+            delete process.env[name];
+        }
+    }
+    Object.assign(process.env, env);
+}
+
+const workerBytes = 600 * 1024 * 1024;
+
+// Warm workers check an edit several times faster than new ones. Keep a few while they fit in a small share
+// of the memory that is available now, which also accounts for the analyzers of other workspaces.
+export function idleWorkerCount(availableBytes: number) {
+    return Math.min(4, Math.floor((availableBytes * 0.05) / workerBytes));
+}
+
 export async function serve(run: (state: PersistentAnalysis) => Promise<number>) {
     const [directory, id, codeCache] = process.argv.splice(2, 4).slice(1);
     setCodeCachePath(codeCache);
@@ -28,9 +47,17 @@ export async function serve(run: (state: PersistentAnalysis) => Promise<number>)
     const requests = createInterface({ input: process.stdin });
     try {
         for await (const command of requests) {
-            if (command !== 'check') {
+            if (command === 'trim') {
+                // The ledger has the results, so leaving only costs the next check its warm start.
+                const keep = idleWorkerCount(os.freemem());
+                state.trim(keep);
+                process.stdout.write(keep ? 'keep\n' : 'exit\n');
+                continue;
+            }
+            if (!command.startsWith('check ')) {
                 throw new Error('Invalid broker request');
             }
+            replaceEnvironment(JSON.parse(command.slice('check '.length)));
             const reply = { stdout: '', stderr: '', status: 2, mode: 'cold', pid: process.pid };
             const original = global.console;
             const stdout = process.stdout.write;

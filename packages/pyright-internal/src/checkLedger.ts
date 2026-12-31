@@ -18,10 +18,12 @@ import * as path from 'path';
 
 import { wildcardName } from './analyzer/importNames';
 import { Program } from './analyzer/program';
+import { SourceFileInfo } from './analyzer/sourceFileInfo';
 import { FileDiagnostics } from './common/diagnosticSink';
 import { FileSystem } from './common/fileSystem';
 import { RealTempFile } from './common/realFileSystem';
-import { digest, Input, InputJournal, isRelevantEntry } from './inputJournal';
+import { Uri } from './common/uri/uri';
+import { digest, exportKnownFile, importKnownFile, Input, InputJournal, isRelevantEntry } from './inputJournal';
 
 const maxEntryBytes = 32 * 1024 * 1024;
 const maxStoreBytes = 256 * 1024 * 1024;
@@ -35,20 +37,37 @@ export interface ModuleRecord {
     names: readonly string[];
 }
 
-export function describeModules(program: Program, wasRead: (file: string) => boolean): ModuleRecord[] {
+/** Lists the modules that the given files can depend on, limited to those whose contents were read. */
+export function describeModules(program: Program, files: Iterable<Uri>): ModuleRecord[] {
     const modules: ModuleRecord[] = [];
-    for (const info of program.getSourceFileInfoList()) {
-        const file = info.uri.getFilePath();
-        // A module that was never read cannot have influenced a result.
-        if (wasRead(file)) {
-            const imports = new Set(info.imports.map((i) => i.uri.getFilePath()));
-            for (const implicit of [info.builtinsImport, info.chainedSourceFile]) {
-                if (implicit) {
-                    imports.add(implicit.uri.getFilePath());
-                }
-            }
-            modules.push({ file, imports: Array.from(imports), names: info.sourceFile.getImportNames() });
+    const seen = new Set<SourceFileInfo>();
+    const pending: SourceFileInfo[] = [];
+    const visit = (info: SourceFileInfo | undefined) => {
+        if (info && !seen.has(info)) {
+            seen.add(info);
+            pending.push(info);
         }
+    };
+    for (const file of files) {
+        visit(program.getSourceFileInfo(file));
+    }
+    for (let info = pending.pop(); info; info = pending.pop()) {
+        // An import that no check had to read cannot have influenced a result.
+        if (info.sourceFile.isParseRequired()) {
+            continue;
+        }
+        const imports = [...info.imports];
+        for (const implicit of [info.builtinsImport, info.chainedSourceFile]) {
+            if (implicit) {
+                imports.push(implicit);
+            }
+        }
+        imports.forEach(visit);
+        modules.push({
+            file: info.uri.getFilePath(),
+            imports: Array.from(new Set(imports.map((i) => i.uri.getFilePath()))),
+            names: info.sourceFile.getImportNames(),
+        });
     }
     return modules;
 }
@@ -258,7 +277,10 @@ export class CheckLedger {
             return bits.toString('base64');
         };
         const body = {
-            inputs: Array.from(this._inputs.values()).map(([op, file, hash]) => [intern(op), intern(file), hash]),
+            inputs: Array.from(this._inputs.values()).map(([op, file, hash]) => {
+                const signature = op === 'readFileSync' ? exportKnownFile(file, hash) : undefined;
+                return [intern(op), intern(file), hash, ...(signature ? [signature] : [])];
+            }),
             versions: versions.map((v) => [intern(v.file), v.hash, v.names.map(intern)]),
             verdicts: Array.from(this._verdicts).map(([file, list]) => [
                 intern(file),
@@ -270,7 +292,10 @@ export class CheckLedger {
 
     load(text: string) {
         const { strings, inputs, versions, verdicts } = JSON.parse(text);
-        for (const [op, file, hash] of inputs) {
+        for (const [op, file, hash, signature] of inputs) {
+            if (signature) {
+                importKnownFile(strings[file], hash, signature);
+            }
             this._inputs.set(strings[op] + ':' + strings[file], [strings[op] as Input[0], strings[file], hash]);
         }
         this._versions = versions.map(([file, hash, names]: [number, string, number[]]) => ({

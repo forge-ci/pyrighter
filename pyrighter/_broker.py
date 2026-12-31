@@ -34,6 +34,27 @@ if TYPE_CHECKING:
 _PACKAGE = Path(__file__).parent
 _NODE = Path(ROOT_DIR) / ("node.exe" if os.name == "nt" else "bin/node")
 _IDLE = 300
+# A trimmed analyzer stays this long. Pushes are usually further apart than five minutes.
+_RETAIN = 3600
+# Node and its libraries read these once at startup. Everything else in the environment travels with each
+# request, so shells and agents with different environments share an analyzer.
+_STARTUP_ENV = {
+    "CI",
+    "CONTINUOUS_INTEGRATION",
+    "BUILD_ID",
+    "BUILD_NUMBER",
+    "RUN_ID",
+    "GITHUB_ACTIONS",
+    "GITLAB_CI",
+    "TF_BUILD",
+    "TEAMCITY_VERSION",
+    "JENKINS_URL",
+    "CODEBUILD_BUILD_ARN",
+    "BUILDKITE",
+    "FORCE_COLOR",
+    "NO_COLOR",
+    "TZ",
+}
 
 
 class _Mode(Enum):
@@ -128,24 +149,33 @@ class _Stream:
         return self.buffer.read(size)
 
 
-def _accept(listener: Listener, seconds: int) -> Connection:
-    # Listener.accept has no portable timeout (including Windows named pipes).
-    result: queue.Queue[Connection | Exception] = queue.Queue()
+class _Acceptor:
+    """Add a timeout to Listener.accept, which has no portable one (including Windows named pipes)."""
 
-    def receive() -> None:
+    def __init__(self, listener: Listener):
+        self._listener = listener
+        self._result: queue.Queue[Connection | Exception] = queue.Queue()
+        self._pending = False
+
+    def _receive(self) -> None:
         try:
-            result.put(listener.accept())
+            self._result.put(self._listener.accept())
         except (AuthenticationError, OSError, EOFError) as exc:
-            result.put(exc)
+            self._result.put(exc)
 
-    Thread(target=receive, daemon=True).start()
-    try:
-        item = result.get(timeout=seconds)
-    except queue.Empty as exc:
-        raise TimeoutError("broker accept timed out") from exc
-    if isinstance(item, Exception):
-        raise item
-    return item
+    def accept(self, seconds: int) -> Connection:
+        # After a timeout the same thread keeps waiting, so a later call gets its client.
+        if not self._pending:
+            self._pending = True
+            Thread(target=self._receive, daemon=True).start()
+        try:
+            item = self._result.get(timeout=seconds)
+        except queue.Empty as exc:
+            raise TimeoutError("broker accept timed out") from exc
+        self._pending = False
+        if isinstance(item, Exception):
+            raise item
+        return item
 
 
 @dataclass(frozen=True)
@@ -181,26 +211,37 @@ class _Endpoint:
             return data.recv_bytes()
 
 
+def _next_client(broker: _Acceptor, writer: IO[bytes], reader: IO[bytes]) -> Connection | None:
+    """Wait for a client. Shrink the analyzer while idle, and give up when it is no longer worth keeping."""
+    for _ in range(_RETAIN // _IDLE):
+        try:
+            return broker.accept(_IDLE)
+        except TimeoutError:
+            _ = writer.write(b"trim\n")
+            writer.flush()
+            if reader.readline() != b"keep\n":
+                return None
+    return None
+
+
 def _dispatch(
     service: Service, broker: Listener, backend: Listener, writer: IO[bytes], reader: IO[bytes]
 ) -> None:
-    while True:
-        try:
-            control = _accept(broker, _IDLE)
-        except TimeoutError:
-            return
+    clients = _Acceptor(broker)
+    data = _Acceptor(backend)
+    while control := _next_client(clients, writer, reader):
         with control:
             service.serve_hello(_Stream(control), str(backend.address))
-        with _accept(backend, 30) as client:
+        with data.accept(30) as client:
             if not client.poll(30):
                 return
-            command_bytes = client.recv_bytes(5)
+            command_bytes = client.recv_bytes()
             if command_bytes == b"stop":
                 client.send_bytes(b"")
                 return
-            if command_bytes != b"check":
+            if not command_bytes.startswith(b"check ") or b"\n" in command_bytes:
                 raise ValueError("invalid analysis command")
-            _ = writer.write(b"check\n")
+            _ = writer.write(command_bytes + b"\n")
             writer.flush()
             reply = reader.readline()
             if not reply:
@@ -309,7 +350,7 @@ def _bootstrap(path: Path, args: list[str], callback: Listener, key: bytes) -> _
             name=name,
             cwd=Path.cwd(),
         )
-    with _accept(callback, 30) as startup:
+    with _Acceptor(callback).accept(30) as startup:
         startup.send_bytes(json.dumps([args, dict(os.environ)]).encode())
         if not startup.poll(30):
             raise TimeoutError("analysis worker startup timed out")
@@ -334,7 +375,9 @@ def _stop(path: Path) -> None:
     path.unlink(missing_ok=True)
 
 
-def _start_or_stop(root: Path, workspace: str, target: Path | None, args: list[str]) -> bytes:
+def _start_or_stop(
+    root: Path, workspace: str, target: Path | None, args: list[str], command: bytes
+) -> bytes:
     # Serialize discovery and startup. Established brokers serialize their own
     # clients, so warm checks need neither a workspace lock nor its imports.
     with _exclusive(root / (workspace + ".lock")):
@@ -345,11 +388,11 @@ def _start_or_stop(root: Path, workspace: str, target: Path | None, args: list[s
             _ = sys.stdout.write(f"Stopped {len(paths)} Pyrighter daemon(s).\n")
             return b""
         try:
-            response = _Endpoint.load(target).request(b"check")
+            response = _Endpoint.load(target).request(command)
         except (FileNotFoundError, ConnectionRefusedError):
             if len(paths) >= 4:
                 _stop(min(paths, key=lambda p: p.stat().st_mtime_ns))
-            response = _start(target, args).request(b"check")
+            response = _start(target, args).request(command)
         return response
 
 
@@ -364,7 +407,7 @@ def check(args: list[str]) -> int:
         i = args.index("-")
         args[i : i + 1] = [str(Path(file).absolute()) for file in sys.stdin.read().split()]
     if args == ["--daemon-stop"]:
-        _ = _start_or_stop(root, workspace, None, args)
+        _ = _start_or_stop(root, workspace, None, args, b"stop")
         return 0
     identity = _digest(
         json.dumps([
@@ -376,14 +419,19 @@ def check(args: list[str]) -> int:
             _digest((_PACKAGE / "dist/pyright.js").read_bytes()),
             _digest(Path(__file__).read_bytes()),
             args,
-            sorted(os.environ.items()),
+            sorted(
+                (name, value)
+                for name, value in os.environ.items()
+                if name in _STARTUP_ENV or name.startswith("NODE_")
+            ),
         ]).encode()
     )
     target = root / f"{workspace}-{identity}.sock"
+    command = b"check " + json.dumps(dict(os.environ)).encode()
     try:
-        response = _Endpoint.load(target).request(b"check")
+        response = _Endpoint.load(target).request(command)
     except (FileNotFoundError, ConnectionRefusedError):
-        response = _start_or_stop(root, workspace, target, args)
+        response = _start_or_stop(root, workspace, target, args, command)
     result = parse_reply(response)
     if os.getenv("PYRIGHTER_DAEMON_TRACE") == "1":
         _emit_trace(result)

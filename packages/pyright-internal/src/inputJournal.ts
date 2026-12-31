@@ -74,6 +74,42 @@ function failure(error: unknown) {
         : undefined;
 }
 
+interface KnownFile {
+    signature: string;
+    hash: string;
+}
+
+const knownFiles = new Map<string, KnownFile>();
+
+// Reading and hashing every module dominates an unchanged check. Like zccache's two-layer fingerprint, trust the
+// previous hash while size, timestamps and inode are the same. Any write also moves ctime, which programs
+// cannot set back.
+export function hashFile(file: string): string {
+    const stat = fs.statSync(file, { bigint: true });
+    const signature = [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join(':');
+    const known = knownFiles.get(file);
+    if (known?.signature === signature) {
+        return known.hash;
+    }
+    const hash = digest(fs.readFileSync(file));
+    // A second write within the clock's resolution would leave the same timestamps.
+    if (Date.now() - Number(stat.ctimeMs) > 2000) {
+        knownFiles.set(file, { signature, hash });
+    }
+    return hash;
+}
+
+export function exportKnownFile(file: string, hash: string) {
+    const known = knownFiles.get(file);
+    return known?.hash === hash ? known.signature : undefined;
+}
+
+export function importKnownFile(file: string, hash: string, signature: string) {
+    if (!knownFiles.has(file)) {
+        knownFiles.set(file, { signature, hash });
+    }
+}
+
 export class InputJournal {
     private readonly _inputs = new Map<string, Input>();
     valid = true;
@@ -153,7 +189,7 @@ export class InputJournal {
         const uri = Uri.file(file, temp);
         let current: string | undefined;
         try {
-            current = fingerprint(op, real[op](uri));
+            current = op === 'readFileSync' ? hashFile(file) : fingerprint(op, real[op](uri));
         } catch (error) {
             current = failure(error);
         }

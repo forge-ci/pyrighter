@@ -1,52 +1,35 @@
 // Persistent CLI analysis: a live program for consecutive edits, backed by a ledger of per-file verdicts
 // that survives the process.
 import { AnalyzerService } from './analyzer/service';
-import { CheckLedger, Checked, contextDigest, describeModules, LedgerStore, ModuleRecord, Plan } from './checkLedger';
+import { CheckLedger, contextDigest, describeModules, LedgerStore, Plan, Subject } from './checkLedger';
 import { StandardConsole } from './common/console';
 import { FileDiagnostics } from './common/diagnosticSink';
 import { FileSystem } from './common/fileSystem';
 import { RealTempFile } from './common/realFileSystem';
 import { Uri } from './common/uri/uri';
 import { changes, digest, InputJournal } from './inputJournal';
+import { WARM_WORKER_BACKLOG_MS } from './pyrighterThreads';
+import { takeSpareWorkers } from './spareWorkers';
+import { CheckReport, PoolSetup, WorkerPool } from './workerPool';
 
-/** What a program learned while checking. Costs are milliseconds by file path. */
-export interface Inspection {
-    modules: ModuleRecord[];
-    costs: Map<string, number>;
+/** How one request schedules its work. */
+export interface Scheduler {
+    /** Workers to use for the whole project or for a selection, or 0 to stay in this process. */
+    workers(selection: Plan | undefined): number;
+    /** Workers use the temporary directory for as long as they keep this configuration. */
+    setup(temp: RealTempFile): PoolSetup;
 }
-
-export interface AnalysisPool {
-    assertHealthy(): void;
-    analyze(edits?: Uri[]): Promise<FileDiagnostics[]>;
-    inspect(): Promise<Inspection>;
-    close(): void;
-}
-
-/** Starts workers for the given files, or returns nothing if one process is faster. */
-export type PoolFactory = (selection?: Pick<Plan, 'missing' | 'estimate'>) => AnalysisPool | undefined;
 
 interface LiveAnalysis {
-    pool?: AnalysisPool;
     key: string;
     service: AnalyzerService;
     journal: InputJournal;
     temp: RealTempFile;
-    diagnostics: readonly FileDiagnostics[];
     output: StandardConsole;
-    // The program only checked files without a verdict. The ledger must select files for the next check.
-    partial: boolean;
-}
-
-export function inspectProgram(service: AnalyzerService, journal: InputJournal): Inspection {
-    const program = service.backgroundAnalysisProgram.program;
-    const costs = new Map<string, number>();
-    for (const info of program.getSourceFileInfoList()) {
-        const cost = info.sourceFile.getCheckTime();
-        if (cost !== undefined) {
-            costs.set(info.uri.getFilePath(), cost);
-        }
-    }
-    return { modules: describeModules(program, (file) => journal.hasRead(file)), costs };
+    // Edits that the program in this process has not seen, because workers handled them.
+    pending: Uri[];
+    // Edits that the worker pool has not seen. Undefined if it has another configuration.
+    pooled?: Uri[];
 }
 
 // Settings arrive from several config sources and the command line. Hash the resolved result, so editing an
@@ -65,6 +48,7 @@ function describeConfig(service: AnalyzerService) {
 
 export class PersistentAnalysis {
     private _live?: LiveAnalysis;
+    private _pool?: WorkerPool;
     private _ledger?: { key: string; ledger: CheckLedger };
     mode = 'cold';
     // This process has run the checker, so its bytecode is worth keeping.
@@ -73,21 +57,25 @@ export class PersistentAnalysis {
     constructor(private readonly _directory: string, private readonly _analyzer: string) {}
 
     clear() {
-        this._live?.pool?.close();
-        this._live?.service.dispose();
-        this._live?.temp.dispose();
-        this._live = undefined;
+        this._pool?.close();
+        this._pool = undefined;
+        this._disposeLive();
+    }
+
+    /** Reduces an idle analyzer to a few warm workers. */
+    trim(workers: number) {
+        this._pool?.trim(workers);
     }
 
     // Recreate configuration, interpreter discovery and source enumeration on
-    // every request. Only retain the expensive bound program and diagnostics.
+    // every request. Only retain expensive programs.
     async check(
         service: AnalyzerService,
         journal: InputJournal,
         real: FileSystem,
         temp: RealTempFile,
         output: StandardConsole,
-        createPool: PoolFactory,
+        scheduler: Scheduler,
         report: (diagnostics: readonly FileDiagnostics[], count: number) => number
     ): Promise<number> {
         const program = service.backgroundAnalysisProgram.program;
@@ -106,8 +94,138 @@ export class PersistentAnalysis {
                 journal.snapshot(),
             ])
         );
+        // Surface lost workers even if discovery would otherwise discard the
+        // old program and hide a crash behind an unrelated structural change.
+        this._pool?.assertHealthy();
+
+        // Replay into a separate journal so a cache miss cannot add obsolete
+        // paths from an older snapshot to the new program.
+        const checked = new InputJournal();
+        checked.merge(journal.snapshot());
+        const retained = this._live;
+        let edits =
+            retained?.key === key && journal.valid && retained.journal.valid
+                ? changes(retained.journal.snapshot(), checked, real, temp)
+                : undefined;
+        if (edits?.some((uri) => !program.getSourceFileInfo(uri)?.isTracked)) {
+            edits = undefined;
+        }
+
         const store = new LedgerStore(this._directory, config.projectRoot.getFilePath());
-        const ledgerKey = digest(
+        const { key: ledgerKey, ledger } = this._openLedger(store, service, searchPaths);
+        const plan = journal.valid ? ledger.plan(subjects, checked, real, temp) : undefined;
+
+        let diagnostics: readonly FileDiagnostics[];
+        let active: LiveAnalysis | undefined;
+        if (plan && !plan.missing.length) {
+            // Edits stay unseen by the retained programs until something needs checking.
+            this.mode = edits && !edits.length ? 'memory' : 'disk';
+            diagnostics = plan.reused;
+        } else {
+            const selection = plan?.reused.length ? plan : undefined;
+            if (retained && edits) {
+                active = retained;
+                edits.forEach((uri) => retained.journal.forget(uri.getFilePath()));
+                retained.pending.push(...edits);
+                retained.pooled?.push(...edits);
+                this.mode = 'incremental';
+            } else {
+                this._disposeLive();
+                active = this._live = { key, service, journal, temp, output, pending: [] };
+                this.mode = !selection ? 'cold' : this._pool ? 'incremental' : 'partial';
+            }
+            const selected = selection?.missing ?? subjects;
+            const result = await this._run(active, selected, subjects, selection, scheduler);
+            diagnostics = [...(selection?.reused ?? []), ...result.diagnostics];
+            const { journal: inputs } = active;
+            if (edits?.some((uri) => !inputs.hasRead(uri.getFilePath()))) {
+                // Nothing read an edited file again, so its current hash is unknown.
+                inputs.valid = false;
+            }
+            if (journal.valid && inputs.valid) {
+                const byFile = new Map(result.diagnostics.map((d) => [d.fileUri.getFilePath(), d]));
+                ledger.record(
+                    selected.map((subject) => ({
+                        ...subject,
+                        cost: result.costs.get(subject.file) ?? 0,
+                        diagnostics: byFile.get(subject.file),
+                    })),
+                    result.modules,
+                    inputs.snapshot()
+                );
+            }
+            // The retained analyzer still logs to its original console.
+            if (active.output.errorWasLogged) {
+                output.errorWasLogged = true;
+            }
+        }
+        const status = report(diagnostics, tracked.length);
+        if (status > 1 || !journal.valid || (active && !active.journal.valid)) {
+            this.clear();
+            this._ledger = undefined;
+        } else if (ledger.isDirty) {
+            store.save(ledgerKey, ledger);
+        }
+        if (this._live?.service !== service) {
+            service.dispose();
+            temp.dispose();
+        }
+        return status;
+    }
+
+    private async _run(
+        active: LiveAnalysis,
+        selected: readonly Subject[],
+        subjects: readonly Subject[],
+        selection: Plan | undefined,
+        scheduler: Scheduler
+    ): Promise<CheckReport> {
+        let count = scheduler.workers(selection);
+        if (selection && this._pool) {
+            // Warm workers beat this process even for one file, and new workers unless there is a long backlog.
+            const { size } = this._pool;
+            count = selection.estimate > WARM_WORKER_BACKLOG_MS * size ? Math.max(size, count, 1) : size;
+        }
+        if (count) {
+            if (!this._pool) {
+                this._pool = new WorkerPool(scheduler.setup(active.temp), count);
+            } else {
+                if (!active.pooled) {
+                    this._pool.configure(scheduler.setup(active.temp));
+                } else if (active.pooled.length) {
+                    this._pool.invalidate(active.pooled);
+                }
+                this._pool.grow(count);
+            }
+            active.pooled = [];
+            const indexes = new Map(subjects.map((subject, i) => [subject.file, i]));
+            return this._pool.check(
+                selected.map((subject) => indexes.get(subject.file)!),
+                !!selection,
+                active.journal
+            );
+        }
+
+        takeSpareWorkers(0);
+        this.checkedInProcess = true;
+        const program = active.service.backgroundAnalysisProgram.program;
+        // The journal already compared content hashes for these paths.
+        program.markFilesDirty(active.pending, true);
+        active.pending = [];
+        const uris = selected.map((subject) => Uri.file(subject.file, active.temp));
+        const result: CheckReport = { diagnostics: [], modules: [], costs: new Map() };
+        for (const uri of uris) {
+            program.analyzeFile(uri);
+            result.diagnostics.push(...program.getDiagnostics(active.service.getConfigOptions(), false, uri));
+            result.costs.set(uri.getFilePath(), program.getSourceFile(uri)?.getCheckTime() ?? 0);
+        }
+        result.modules = describeModules(program, uris);
+        return result;
+    }
+
+    private _openLedger(store: LedgerStore, service: AnalyzerService, searchPaths: Uri[]) {
+        const config = service.getConfigOptions();
+        const key = digest(
             store.portable(
                 JSON.stringify([
                     this._analyzer,
@@ -118,27 +236,8 @@ export class PersistentAnalysis {
                 ])
             )
         );
-        // Replay into a separate journal so a cache miss cannot add obsolete
-        // paths from an older snapshot to the new program.
-        const checked = new InputJournal();
-        checked.merge(journal.snapshot());
-        const live = this._live;
-        // Surface lost workers even if discovery would otherwise discard the
-        // old program and hide a crash behind an unrelated structural change.
-        live?.pool?.assertHealthy();
-        let edits =
-            live?.key === key && journal.valid && live.journal.valid
-                ? changes(live.journal.snapshot(), checked, real, temp)
-                : undefined;
-        if (
-            live &&
-            edits?.some((uri) => !live.service.backgroundAnalysisProgram.program.getSourceFileInfo(uri)?.isTracked)
-        ) {
-            edits = undefined;
-        }
-
-        if (this._ledger?.key !== ledgerKey) {
-            const baseline = config.baselineFile ?? program.getBaselineUri();
+        if (this._ledger?.key !== key) {
+            const baseline = service.backgroundAnalysisProgram.program.getBaselineUri();
             const roots = [
                 config.projectRoot,
                 config.stubPath,
@@ -151,120 +250,15 @@ export class PersistentAnalysis {
                 roots.flatMap((uri) => (uri ? [uri.getFilePath()] : [])),
                 (file) => file === baseline.getFilePath() || /[\\/](pyproject\.toml|pyrightconfig\.json)$/.test(file)
             );
-            store.load(ledgerKey, ledger);
-            this._ledger = { key: ledgerKey, ledger };
+            store.load(key, ledger);
+            this._ledger = { key, ledger };
         }
-        const ledger = this._ledger.ledger;
-
-        let diagnostics: readonly FileDiagnostics[];
-        let fresh: { selected: typeof subjects; inspection: Inspection } | undefined;
-        if (live && edits && !live.partial) {
-            diagnostics = live.diagnostics;
-            this.mode = 'memory';
-            if (edits.length) {
-                this.mode = 'incremental';
-                edits.forEach((uri) => live.journal.forget(uri.getFilePath()));
-                if (live.pool) {
-                    diagnostics = await live.pool.analyze(edits);
-                } else {
-                    const retained = live.service.backgroundAnalysisProgram.program;
-                    // The journal already compared content hashes for these paths.
-                    retained.markFilesDirty(edits, true);
-                    retained.analyze();
-                    diagnostics = retained.getDiagnostics(live.service.getConfigOptions(), false);
-                }
-                this._requireReads(live, edits);
-                live.diagnostics = diagnostics;
-                fresh = {
-                    selected: subjects,
-                    inspection: (await live.pool?.inspect()) ?? inspectProgram(live.service, live.journal),
-                };
-            }
-        } else {
-            const plan = journal.valid ? ledger.plan(subjects, checked, real, temp) : undefined;
-            if (plan && !plan.missing.length) {
-                this.mode = 'disk';
-                // A partial program stays warm for the next edit.
-                if (!live?.partial) {
-                    this.clear();
-                }
-                diagnostics = plan.reused;
-            } else {
-                const selection = plan?.reused.length ? plan : undefined;
-                this.mode = selection ? 'partial' : 'cold';
-                if (live?.partial && edits && selection) {
-                    edits.forEach((uri) => live.journal.forget(uri.getFilePath()));
-                    live.service.backgroundAnalysisProgram.program.markFilesDirty(edits, true);
-                } else {
-                    this.clear();
-                    this._live = { key, service, journal, temp, diagnostics: [], output, partial: !!selection };
-                }
-                const active = this._live!;
-                const pool = createPool(selection);
-                this.checkedInProcess ||= !pool;
-                active.pool = pool;
-                const retained = active.service.backgroundAnalysisProgram.program;
-                if (pool) {
-                    diagnostics = await pool.analyze();
-                } else if (selection) {
-                    diagnostics = selection.missing.flatMap(({ file }) => {
-                        const uri = Uri.file(file, active.temp);
-                        retained.analyzeFile(uri);
-                        return retained.getDiagnostics(active.service.getConfigOptions(), false, uri);
-                    });
-                } else {
-                    retained.analyze();
-                    diagnostics = retained.getDiagnostics(active.service.getConfigOptions(), false);
-                }
-                fresh = {
-                    selected: selection?.missing ?? subjects,
-                    inspection: (await pool?.inspect()) ?? inspectProgram(active.service, active.journal),
-                };
-                if (selection) {
-                    if (pool) {
-                        pool.close();
-                        active.pool = undefined;
-                    }
-                    diagnostics = [...selection.reused, ...diagnostics];
-                }
-                active.diagnostics = diagnostics;
-            }
-        }
-        // The retained analyzer still logs to its original console.
-        if (this._live?.output.errorWasLogged) {
-            output.errorWasLogged = true;
-        }
-        const status = report(diagnostics, tracked.length);
-        const active = this._live;
-        if (status > 1 || !journal.valid || (active && !active.journal.valid)) {
-            this.clear();
-            this._ledger = undefined;
-        } else {
-            if (fresh && active) {
-                const byFile = new Map(diagnostics.map((d) => [d.fileUri.getFilePath(), d]));
-                const { modules, costs } = fresh.inspection;
-                const results: Checked[] = fresh.selected.map((subject) => ({
-                    ...subject,
-                    cost: costs.get(subject.file) ?? 0,
-                    diagnostics: byFile.get(subject.file),
-                }));
-                ledger.record(results, modules, active.journal.snapshot());
-            }
-            if (ledger.isDirty) {
-                store.save(ledgerKey, ledger);
-            }
-        }
-        if (active?.service !== service) {
-            service.dispose();
-            temp.dispose();
-        }
-        return status;
+        return this._ledger;
     }
 
-    // An edited file that nothing read again leaves the journal without its current hash.
-    private _requireReads(live: LiveAnalysis, edits: Uri[]) {
-        if (edits.some((uri) => !live.journal.hasRead(uri.getFilePath()))) {
-            live.journal.valid = false;
-        }
+    private _disposeLive() {
+        this._live?.service.dispose();
+        this._live?.temp.dispose();
+        this._live = undefined;
     }
 }

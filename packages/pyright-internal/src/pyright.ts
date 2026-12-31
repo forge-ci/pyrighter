@@ -18,9 +18,9 @@ import commandLineArgs, { CommandLineOptions, OptionDefinition } from 'command-l
 import * as os from 'os';
 import isCI from 'is-ci';
 
-import { ChildProcess, fork, spawnSync } from 'child_process';
-import { AnalysisPool, Inspection, inspectProgram, PersistentAnalysis, PoolFactory } from './analysisCache';
-import { serve } from './analysisDaemon';
+import { spawnSync } from 'child_process';
+import { PersistentAnalysis, Scheduler } from './analysisCache';
+import { replaceEnvironment, serve } from './analysisDaemon';
 import { AnalysisResults } from './analyzer/analysis';
 import { PackageTypeReport, TypeKnownStatus } from './analyzer/packageTypeReport';
 import { PackageTypeVerifier } from './analyzer/packageTypeVerifier';
@@ -34,7 +34,8 @@ import {
 } from './analyzer/typeStubGeneration';
 import { writeGeneratedTypeStubFiles } from './analyzer/typeStubOutput';
 import { maxSourceFileSize } from './analyzer/sourceFile';
-import { getCodeCachePath, saveCodeCache } from './codeCache';
+import { describeModules } from './checkLedger';
+import { saveCodeCache } from './codeCache';
 import { InputJournal } from './inputJournal';
 import { initializeDependencies } from './common/asyncInitialization';
 import { ChokidarFileWatcherProvider } from './common/chokidarFileWatcherProvider';
@@ -44,7 +45,6 @@ import { fail } from './common/debug';
 import { createDeferred, Deferred } from './common/deferred';
 import { Diagnostic, DiagnosticCategory } from './common/diagnostic';
 import { FileDiagnostics } from './common/diagnosticSink';
-import { TempFile } from './common/fileSystem';
 import { FullAccessHost } from './common/fullAccessHost';
 import { combinePaths, normalizePath } from './common/pathUtils';
 import { PythonVersion } from './common/pythonVersion';
@@ -58,7 +58,8 @@ import { Uri } from './common/uri/uri';
 import { getFileSpec, tryStat } from './common/uri/uriUtils';
 import { watchSourceEdits } from './common/zccacheWatcher';
 import { PyrightFileSystem } from './pyrightFileSystem';
-import { configureSpareWorkers, takeSpareWorkers } from './spareWorkers';
+import { configureSpareWorkers } from './spareWorkers';
+import { workerSetup } from './workerPool';
 import { slogan, toolName } from './constants';
 import pyrighterVersion from './pyrighterVersion.json';
 import {
@@ -545,35 +546,26 @@ async function processArgs(persistent?: PersistentAnalysis): Promise<ExitStatus>
         }
         const { threadCount, explicit } = resolveThreadCount(args, os.cpus().length);
         const files = service.backgroundAnalysisProgram.program.getSourceFileInfoList().filter((f) => f.isTracked);
-        const pool: PoolFactory = (selection) => {
-            const indexes = new Map(files.map((f, i) => [f.uri.getFilePath(), i]));
-            const selected = selection?.missing.map((subject) => indexes.get(subject.file)!) ?? files.map((_, i) => i);
-            const total = selected.length;
-            const parallel =
-                !shouldUseSingleThreaded(total, threadCount, explicit) &&
-                (selection
-                    ? selection.estimate >= MIN_WORKER_COST_MS * 2
-                    : explicit || !isSmallProject(files, (file) => tryStat(service.fs, file.uri)?.size ?? Infinity));
-            if (!parallel) {
-                takeSpareWorkers(0);
-                return undefined;
-            }
-            const count = selection
-                ? resolveWorkerCount(selection.estimate, Math.min(threadCount, total))
-                : Math.min(threadCount, total);
-            output.info('Found ' + total + ' files to analyze');
-            output.info('Using ' + count + ' threads');
-            return createPool(
-                options,
-                service,
-                count,
-                files.map((f) => f.uri.toString()),
-                selected,
-                !!selection,
-                journal
-            );
+        const scheduler: Scheduler = {
+            workers(selection) {
+                const total = selection?.missing.length ?? files.length;
+                const parallel =
+                    !shouldUseSingleThreaded(total, threadCount, explicit) &&
+                    (selection
+                        ? selection.estimate >= MIN_WORKER_COST_MS * 2
+                        : explicit || !isSmallProject(files, (file) => tryStat(service.fs, file.uri)?.size ?? Infinity));
+                if (!parallel) {
+                    return 0;
+                }
+                const limit = Math.min(threadCount, total);
+                const count = selection ? resolveWorkerCount(selection.estimate, limit) : limit;
+                output.info('Found ' + total + ' files to analyze');
+                output.info('Using ' + count + ' threads');
+                return count;
+            },
+            setup: (temp) => ({ options, temp, files: files.map((f) => f.uri.toString()) }),
         };
-        return persistent.check(service, journal, real, tempFile, output, pool, (diagnostics, filesInProgram) => {
+        return persistent.check(service, journal, real, tempFile, output, scheduler, (diagnostics, filesInProgram) => {
             const errors = outputResults(
                 args,
                 options,
@@ -818,288 +810,131 @@ const commonImports = [
     '',
 ].join('\n');
 
-function workerSetup(options: PyrightCommandLineOptions, tempFile: TempFile, warm: boolean) {
-    return JSON.stringify({ action: 'setOptions', data: options, folder: tempFile.tmpdir().getFilePath(), warm });
-}
-
-function createPool(
-    options: PyrightCommandLineOptions,
-    service: AnalyzerService,
-    workerCount: number,
-    trackedFiles: string[],
-    selected: number[],
-    partial: boolean,
-    journal: InputJournal
-): AnalysisPool {
-    // Keep adjacent modules on the same worker. Steal small batches from
-    // busy workers as queues empty, then retain ownership across edits.
-    // A short list arrives with the slowest file first. Hand it out one by one.
-    const queues: number[][] = Array.from({ length: partial ? 1 : workerCount }, () => []);
-    selected.forEach((file, i) => queues[Math.floor((i * queues.length) / selected.length)].push(file));
-    queues.forEach((q) => q.reverse());
-    const workers: ChildProcess[] = [];
-    const latest = new Map<string, FileDiagnostics>();
-    const close = () => workers.forEach((worker) => worker.kill());
-    const setup = workerSetup(options, service.serviceProvider.get(ServiceKeys.tempFile), /* warm */ false);
-    const track = JSON.stringify({ action: 'track', trackedFiles });
-    try {
-        workers.push(...takeSpareWorkers(workerCount));
-        while (workers.length < workerCount) {
-            const worker = fork(process.argv[1], ['worker', String(workers.length), getCodeCachePath()]);
-            workers.push(worker);
-            worker.on('error', () => worker.kill());
-            worker.send(setup);
-        }
-        workers.forEach((worker) => worker.send(track));
-    } catch (error) {
-        close();
-        throw error;
-    }
-
-    function request(worker: ChildProcess, action: string, data: number[] | string[]) {
-        return new Promise<any>((resolve, reject) => {
-            if (!worker.connected) {
-                reject(new Error('Analysis worker disconnected'));
-                return;
-            }
-            const cleanup = () => {
-                worker.off('exit', failed);
-                worker.off('error', failed);
-                worker.off('message', received);
-            };
-            const failed = () => {
-                cleanup();
-                reject(new Error('Analysis worker failed'));
-            };
-            const received = (message: unknown) => {
-                cleanup();
-                try {
-                    const result = JSON.parse(message as string);
-                    if (result.action !== 'analysisResults') {
-                        throw new Error('Invalid analysis worker response');
-                    }
-                    journal.merge(result.data.inputs);
-                    resolve(result.data);
-                } catch (error) {
-                    reject(error);
-                }
-            };
-            worker.once('exit', failed);
-            worker.once('error', failed);
-            worker.once('message', received);
-            worker.send(JSON.stringify({ action, data }));
-        });
-    }
-
-    async function diagnose(worker: ChildProcess, action: string, data: number[] | string[]) {
-        const result = await request(worker, action, data);
-        return result.diagnostics.map(FileDiagnostics.fromJsonObj) as FileDiagnostics[];
-    }
-
-    return {
-        close,
-        async inspect() {
-            const results = await Promise.all(workers.map((worker) => request(worker, 'inspect', [])));
-            const inspection: Inspection = { modules: [], costs: new Map() };
-            for (const { modules, costs } of results) {
-                inspection.modules.push(...modules);
-                costs.forEach(([file, cost]: [string, number]) => inspection.costs.set(file, cost));
-            }
-            return inspection;
-        },
-        assertHealthy() {
-            if (workers.some((worker) => !worker.connected)) {
-                throw new Error('Analysis worker disconnected');
-            }
-        },
-        async analyze(edits) {
-            const batches = await Promise.all(
-                workers.map(async (worker, index) => {
-                    if (edits) {
-                        return diagnose(
-                            worker,
-                            'refresh',
-                            edits.map((uri) => uri.toString())
-                        );
-                    }
-                    const diagnostics: FileDiagnostics[] = [];
-                    for (let i = 0; i < queues.length; i++) {
-                        const queue = queues[(index + i) % queues.length];
-                        while (queue.length) {
-                            const count = partial ? 1 : Math.min(16, Math.ceil(queue.length / workerCount));
-                            diagnostics.push(
-                                ...(await diagnose(worker, 'analyzeFiles', queue.splice(-count).reverse()))
-                            );
-                        }
-                    }
-                    return diagnostics;
-                })
-            );
-            // On edits each worker sends only files whose diagnostics version
-            // changed. An empty diagnostic list clears the previous error.
-            for (const batch of batches) {
-                for (const file of batch) {
-                    latest.set(file.fileUri.key, file);
-                }
-            }
-            return Array.from(latest.values());
-        },
-    };
-}
-
 // This is the message loop for a worker process used for
 // multi-threaded analysis.
 function runWorkerMessageLoop(workerNum: number) {
-    let serviceProvider: ServiceProvider | undefined;
+    let serviceProvider: ServiceProvider;
     let service: AnalyzerService | undefined;
-    let fileSystem: PyrightFileSystem | undefined;
+    let fileSystem: PyrightFileSystem;
+    let journal: InputJournal;
 
     let trackedFiles: Uri[] = [];
+    let checked: Uri[] = [];
     const opened = new Set<string>();
     let version = 1;
-    const journal = new InputJournal();
-    // The parent receives each input once. Keep a record to describe the import graph.
-    const history = new InputJournal();
-    const drainJournal = () => {
-        const inputs = journal.drain();
-        inputs?.forEach(([op, file, hash]) => {
-            history.forget(file);
-            history.merge([[op, file, hash]]);
-        });
-        return inputs;
-    };
     process.once('disconnect', () => process.exit(0));
 
-    const sendMessageToParent = (message: string, data: any) => {
-        process.send?.(JSON.stringify({ action: message, data: data }));
+    const reply = (data: unknown) => {
+        process.send?.(JSON.stringify({ action: 'analysisResults', data }));
+    };
+
+    // Check the file's length before attempting to read its full contents.
+    const read = (uri: Uri) => {
+        const size = fileSystem.statSync(uri).size;
+        if (size > maxSourceFileSize) {
+            console.error(
+                `File length of "${uri}" is ${size} ` +
+                    `which exceeds the maximum supported file size of ${maxSourceFileSize}`
+            );
+            throw new Error('File larger than max');
+        }
+        return fileSystem.readFileSync(uri, 'utf8');
+    };
+
+    const setOptions = (message: any) => {
+        service?.dispose();
+        opened.clear();
+        checked = [];
+        replaceEnvironment(message.env);
+        const options = Object.assign(new PyrightCommandLineOptions(process.cwd(), false), message.data);
+        const output = new StderrConsole(options.configSettings.verboseOutput ? LogLevel.Info : LogLevel.Error);
+        const tempFile = new RealTempFile(message.folder);
+        journal = new InputJournal();
+        fileSystem = new PyrightFileSystem(
+            journal.observe(createFromRealFileSystem(tempFile, output, new ChokidarFileWatcherProvider(output)))
+        );
+
+        serviceProvider = createServiceProvider(fileSystem, output, tempFile);
+        service = new AnalyzerService('<default>', serviceProvider, {
+            console: output,
+            hostFactory: () => new FullAccessHost(serviceProvider),
+            // Refresh service 2 seconds after the last library file change is detected.
+            libraryReanalysisTimeProvider: () => 2 * 1000,
+            shouldRunAnalysis: () => false,
+            skipScanningUserFiles: true,
+        });
+
+        // Workers receive one request at a time. The editor timer adds a delay
+        // to each file and can emit unrelated completion callbacks.
+        options.languageServerSettings.enableAmbientAnalysis = false;
+        options.languageServerSettings.checkOnlyOpenFiles = true;
+        service.setOptions(options);
+        if (message.warm) {
+            const uri = service.getConfigOptions().projectRoot.combinePaths('.pyrighter-warmup.py');
+            service.setFileOpened(uri, version, commonImports);
+            service.backgroundAnalysisProgram.program.analyzeFile(uri);
+        }
     };
 
     process.on('message', (message) => {
-        let messageObj: any;
-
-        try {
-            messageObj = JSON.parse(message as string);
-        } catch {
-            console.error(`Invalid message from parent: ${message}`);
+        const request = JSON.parse(message as string);
+        if (request.action === 'setOptions') {
+            setOptions(request);
             return;
         }
+        if (!service) {
+            throw new Error('Analysis worker is not configured');
+        }
+        const program = service.backgroundAnalysisProgram.program;
 
-        switch (messageObj.action) {
-            case 'setOptions': {
-                const options = new PyrightCommandLineOptions(process.cwd(), false);
-
-                Object.keys(messageObj.data).forEach((key) => {
-                    (options as any)[key] = messageObj.data[key];
-                });
-
-                let logLevel = LogLevel.Error;
-                if (options.configSettings.verboseOutput) {
-                    logLevel = LogLevel.Info;
-                }
-
-                const output = new StderrConsole(logLevel);
-                const tempFile = new RealTempFile(messageObj.folder);
-                fileSystem = new PyrightFileSystem(
-                    journal.observe(createFromRealFileSystem(tempFile, output, new ChokidarFileWatcherProvider(output)))
-                );
-
-                serviceProvider = createServiceProvider(fileSystem, output, tempFile);
-                service = new AnalyzerService('<default>', serviceProvider, {
-                    console: output,
-                    hostFactory: () => new FullAccessHost(serviceProvider!),
-                    // Refresh service 2 seconds after the last library file change is detected.
-                    libraryReanalysisTimeProvider: () => 2 * 1000,
-                    shouldRunAnalysis: () => false,
-                    skipScanningUserFiles: true,
-                });
-
-                // Workers receive one request at a time. The editor timer adds a delay
-                // to each file and can emit unrelated completion callbacks.
-                options.languageServerSettings.enableAmbientAnalysis = false;
-                options.languageServerSettings.checkOnlyOpenFiles = true;
-                service.setOptions(options);
-                if (messageObj.warm) {
-                    const uri = service.getConfigOptions().projectRoot.combinePaths('.pyrighter-warmup.py');
-                    service.setFileOpened(uri, version, commonImports);
-                    service.backgroundAnalysisProgram.program.analyzeFile(uri);
-                }
-                break;
-            }
-
+        switch (request.action) {
             case 'track': {
-                if (!service) {
-                    break;
-                }
-                trackedFiles = (messageObj.trackedFiles as string[]).map((path) => Uri.parse(path, serviceProvider!));
+                trackedFiles = (request.files as string[]).map((path) => Uri.parse(path, serviceProvider));
                 service.backgroundAnalysisProgram.setTrackedFiles(trackedFiles);
                 break;
             }
 
-            case 'inspect': {
-                if (service) {
-                    const { modules, costs } = inspectProgram(service, history);
-                    sendMessageToParent('analysisResults', { inputs: [], modules, costs: Array.from(costs) });
-                    if (workerNum === 0) {
-                        setImmediate(saveCodeCache);
+            case 'invalidate': {
+                const edits = (request.data as string[]).map((path) => Uri.parse(path, serviceProvider));
+                version++;
+                for (const uri of edits) {
+                    // This worker may have sat out the check of an earlier edit.
+                    journal.forget(uri.getFilePath());
+                    if (opened.has(uri.key)) {
+                        service.updateOpenFileContents(uri, version, read(uri));
                     }
                 }
-                break;
-            }
-
-            case 'refresh': {
-                if (serviceProvider && fileSystem && service) {
-                    const edits = (messageObj.data as string[]).map((path) => Uri.parse(path, serviceProvider!));
-                    const program = service.backgroundAnalysisProgram.program;
-                    version++;
-                    for (const uri of edits) {
-                        if (opened.has(uri.key)) {
-                            if (fileSystem.statSync(uri).size > maxSourceFileSize) {
-                                throw new Error('File larger than max');
-                            }
-                            service.updateOpenFileContents(uri, version, fileSystem.readFileSync(uri, 'utf8'));
-                        }
-                    }
-                    program.markFilesDirty(edits, true);
-                    program.analyze();
-                    sendMessageToParent('analysisResults', {
-                        inputs: drainJournal(),
-                        diagnostics: program
-                            .getDiagnostics(service.getConfigOptions(), true)
-                            .filter((file) => opened.has(file.fileUri.key))
-                            .map((file) => FileDiagnostics.toJsonObj(file)),
-                    });
-                }
+                program.markFilesDirty(edits, true);
                 break;
             }
 
             case 'analyzeFiles': {
-                if (serviceProvider && fileSystem && service) {
-                    const batch: FileDiagnostics[] = [];
-                    const program = service.backgroundAnalysisProgram.program;
-                    for (const index of messageObj.data as number[]) {
-                        const uri = trackedFiles[index];
-
-                        // Check the file's length before attempting to read its full contents.
-                        const fileStat = fileSystem.statSync(uri);
-                        if (fileStat.size > maxSourceFileSize) {
-                            console.error(
-                                `File length of "${uri}" is ${fileStat.size} ` +
-                                    `which exceeds the maximum supported file size of ${maxSourceFileSize}`
-                            );
-                            throw new Error('File larger than max');
-                        }
-
-                        const fileContents = fileSystem.readFileSync(uri, 'utf8');
-
+                const batch: FileDiagnostics[] = [];
+                for (const index of request.data as number[]) {
+                    const uri = trackedFiles[index];
+                    if (!opened.has(uri.key)) {
                         opened.add(uri.key);
-                        service.setFileOpened(uri, version, fileContents);
-                        program.analyzeFile(uri);
-                        batch.push(...program.getDiagnostics(service.getConfigOptions(), false, uri));
+                        service.setFileOpened(uri, version, read(uri));
                     }
-                    sendMessageToParent('analysisResults', {
-                        inputs: drainJournal(),
-                        diagnostics: batch.map((file) => FileDiagnostics.toJsonObj(file)),
-                    });
+                    checked.push(uri);
+                    program.analyzeFile(uri);
+                    batch.push(...program.getDiagnostics(service.getConfigOptions(), false, uri));
+                }
+                reply({ inputs: journal.drain(), diagnostics: batch.map((file) => FileDiagnostics.toJsonObj(file)) });
+                break;
+            }
+
+            case 'inspect': {
+                reply({
+                    modules: describeModules(program, checked),
+                    costs: checked.map((uri) => [
+                        uri.getFilePath(),
+                        program.getSourceFile(uri)?.getCheckTime() ?? 0,
+                    ]),
+                });
+                checked = [];
+                if (workerNum === 0) {
+                    setImmediate(saveCodeCache);
                 }
                 break;
             }
