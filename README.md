@@ -129,8 +129,10 @@ pyrighter .
 pyrighter --daemon-stop
 ```
 
-Calls from the same directory with the same arguments, environment and analyzer build reuse parse trees and
-type information. The server serializes requests and retains parallel workers. It exits after five idle minutes.
+Calls from the same directory with the same arguments and analyzer build share a server. Environments may differ,
+except for variables that Node and its libraries read once at startup (such as `CI`, `NODE_*`, `NO_COLOR` and `TZ`).
+The server serializes requests. After five idle minutes it keeps at most four workers, and fewer when they would
+take more than 5% of the available memory. It exits after an hour, or earlier when no worker fits.
 `--daemon-stop` stops all servers for the current directory in the current cache location. Up to four invocation
 variants can stay active per directory. A fifth replaces the oldest.
 
@@ -140,20 +142,28 @@ The broker keeps a Node analyzer alive on private pipes. While [Running Process 
 awaits release, the wheel includes its Python handshake module and MIT license under `pyrighter/_vendor`.
 The broker uses v2's frozen v1 protobuf envelope. No standalone broker executable is required.
 
-Each check refreshes configuration, the Python search path and project membership. Pyrighter checks file contents,
-directory entries and earlier failed lookups. It rechecks edited Python modules and their dependents in memory.
-Structural changes and unverified inputs fall back to fresh analysis or a matching verified diagnostic snapshot.
+Each check refreshes configuration, the Python search path and project membership, and then consults the
+**check ledger**. The ledger stores one verdict per file: its diagnostics and the exact contents of every module
+that it imports, directly or indirectly. A check reruns only the files whose verdict no longer holds:
+
+-   An edit costs the edited files and the files that import them.
+-   Adding, removing or renaming a module costs the files that import a module with that name.
+-   Changes that can affect any import (`__init__.py`, `py.typed`, `.pth` files, archives, search paths), changed
+    settings and unverified inputs check the whole project again.
+-   Reverting an edit or switching back to a branch finds the earlier verdicts. Clones of a project share them.
+
+The ledger also records how long each file took, so a check starts only as many workers as the remaining work
+justifies. File contents are hashed again only if size, timestamps or inode changed.
 Interactive `--watch` owns a persistent foreground analyzer. Neither mode requires a separate zccache daemon.
 Statistics and dependency reports run fresh analysis inside the server.
 
-Diagnostics and input fingerprints persist in `$XDG_CACHE_HOME/pyrighter` (default `~/.cache/pyrighter`).
-The cache contains paths and diagnostic messages, which can include code excerpts. It stores no complete source
-files, environment values or serialized parse trees. Entries are limited to 16 MiB each, four per input set and
-128 MiB total. Stopping the daemon leaves these entries available for the next invocation. A disk hit supplies
-diagnostics only. The next uncached change rebuilds the live program.
+Ledgers and V8 bytecode of the analyzer persist in `$XDG_CACHE_HOME/pyrighter` (default `~/.cache/pyrighter`).
+Ledgers contain paths, module names and diagnostic messages, which can include code excerpts. They store no complete
+source files, environment values or serialized parse trees. A ledger is limited to 32 MiB and the directory to
+256 MiB. Stopping the daemon leaves these files available for the next invocation.
 
-Set `PYRIGHTER_DAEMON_TRACE=1` to print the server PID and reuse mode (`cold`, `memory`, `incremental` or `disk`)
-to stderr. The PID belongs to the Node analyzer. Keep the cache directory private (mode `0700` on Unix).
+Set `PYRIGHTER_DAEMON_TRACE=1` to print the server PID and reuse mode to stderr: `cold` (whole project),
+`partial` (new process, some files), `incremental` (warm process, some files), `disk` or `memory` (nothing to check). The PID belongs to the Node analyzer. Keep the cache directory private (mode `0700` on Unix).
 It also holds the broker address and authentication key while the server is running. Unix uses local sockets
 and Windows uses named pipes. If startup fails, check cache ownership and permissions. If a worker fails,
 the check exits with an error. Run `pyrighter --daemon-stop` to restart the entire workspace on its next check.

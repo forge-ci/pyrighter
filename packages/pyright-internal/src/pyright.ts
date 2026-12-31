@@ -49,7 +49,6 @@ import { FullAccessHost } from './common/fullAccessHost';
 import { combinePaths, normalizePath } from './common/pathUtils';
 import { PythonVersion } from './common/pythonVersion';
 import { RealTempFile, createFromRealFileSystem } from './common/realFileSystem';
-import { ServiceKeys } from './common/serviceKeys';
 import { ServiceProvider } from './common/serviceProvider';
 import { createServiceProvider } from './common/serviceProviderExtensions';
 import { getStdin } from './common/streamUtils';
@@ -553,7 +552,8 @@ async function processArgs(persistent?: PersistentAnalysis): Promise<ExitStatus>
                     !shouldUseSingleThreaded(total, threadCount, explicit) &&
                     (selection
                         ? selection.estimate >= MIN_WORKER_COST_MS * 2
-                        : explicit || !isSmallProject(files, (file) => tryStat(service.fs, file.uri)?.size ?? Infinity));
+                        : explicit ||
+                          !isSmallProject(files, (file) => tryStat(service.fs, file.uri)?.size ?? Infinity));
                 if (!parallel) {
                     return 0;
                 }
@@ -927,10 +927,7 @@ function runWorkerMessageLoop(workerNum: number) {
             case 'inspect': {
                 reply({
                     modules: describeModules(program, checked),
-                    costs: checked.map((uri) => [
-                        uri.getFilePath(),
-                        program.getSourceFile(uri)?.getCheckTime() ?? 0,
-                    ]),
+                    costs: checked.map((uri) => [uri.getFilePath(), program.getSourceFile(uri)?.getCheckTime() ?? 0]),
                 });
                 checked = [];
                 if (workerNum === 0) {

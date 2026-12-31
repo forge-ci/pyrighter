@@ -11,5 +11,5 @@ export function getCodeCachePath() {
 
 /** Stores the functions compiled so far. The loader only offers this while no usable cache exists. */
 export function saveCodeCache() {
-    (globalThis as { __pyrighterSaveCodeCache?: () => void }).__pyrighterSaveCodeCache?.();
+    (globalThis as { pyrighterSaveCodeCache?: () => void }).pyrighterSaveCodeCache?.();
 }

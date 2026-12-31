@@ -24,7 +24,7 @@ from typing import IO, TYPE_CHECKING, cast
 from nodejs_wheel.executable import ROOT_DIR
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator
     from multiprocessing.connection import Connection as UnixConnection, PipeConnection
 
     from pyrighter._vendor.running_process.broker_v2 import Service
@@ -36,8 +36,8 @@ _NODE = Path(ROOT_DIR) / ("node.exe" if os.name == "nt" else "bin/node")
 _IDLE = 300
 # A trimmed analyzer stays this long. Pushes are usually further apart than five minutes.
 _RETAIN = 3600
-# Node and its libraries read these once at startup. Everything else in the environment travels with each
-# request, so shells and agents with different environments share an analyzer.
+# Node and its libraries read these once at startup. Everything else in the environment travels
+# with each request, so shells and agents with different environments share an analyzer.
 _STARTUP_ENV = {
     "CI",
     "CONTINUOUS_INTEGRATION",
@@ -150,7 +150,7 @@ class _Stream:
 
 
 class _Acceptor:
-    """Add a timeout to Listener.accept, which has no portable one (including Windows named pipes)."""
+    """Add a timeout to Listener.accept, which has no portable one."""
 
     def __init__(self, listener: Listener):
         self._listener = listener
@@ -212,15 +212,14 @@ class _Endpoint:
 
 
 def _next_client(broker: _Acceptor, writer: IO[bytes], reader: IO[bytes]) -> Connection | None:
-    """Wait for a client. Shrink the analyzer while idle, and give up when it is no longer worth keeping."""
+    """Wait for a client. Shrink the analyzer while idle, until it is not worth keeping."""
     for _ in range(_RETAIN // _IDLE):
-        try:
+        with suppress(TimeoutError):
             return broker.accept(_IDLE)
-        except TimeoutError:
-            _ = writer.write(b"trim\n")
-            writer.flush()
-            if reader.readline() != b"keep\n":
-                return None
+        _ = writer.write(b"trim\n")
+        writer.flush()
+        if reader.readline() != b"keep\n":
+            return None
     return None
 
 
@@ -257,13 +256,13 @@ def _serve(path: Path) -> None:
         analyzer = _digest((_PACKAGE / "dist/pyright.js").read_bytes())
         command = [
             str(_NODE),
-            # Bytecode survives garbage collection, so the analyzer can store it for the next process.
+            # Bytecode survives garbage collection, so the next process can load it.
             "--no-flush-bytecode",
             str(_PACKAGE / "index.js"),
             "--internal-pyrighter-server",
             str(path.parent),
             analyzer,
-            # V8 rejects bytecode from another Node version. Separate files keep two installations from competing.
+            # V8 rejects bytecode from another Node version, so each installation has a file.
             str(path.parent / f"code-{_digest((analyzer + str(_NODE)).encode())[:32]}.bin"),
             *invocation.args,
         ]
@@ -284,7 +283,7 @@ def _serve(path: Path) -> None:
 
 
 @contextmanager
-def _restricted_process(allowed: set[str]) -> Iterator[None]:
+def _restricted_process(allowed: set[str]) -> Generator[None, None, None]:
     """Hide the caller's environment and create private files while launching."""
     environment = dict(os.environ)
     umask = os.umask(0o077) if os.name == "posix" else None
@@ -299,27 +298,35 @@ def _restricted_process(allowed: set[str]) -> Iterator[None]:
             _ = os.umask(umask)
 
 
+def _try_lock(file: IO[bytes]) -> bool:
+    with suppress(OSError):
+        if sys.platform == "win32":
+            import msvcrt  # ruff: ignore[import-outside-top-level]
+
+            msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl  # ruff: ignore[import-outside-top-level]
+
+            fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    return False
+
+
 @contextmanager
-def _exclusive(path: Path) -> Iterator[None]:
-    """Hold an advisory file lock. The filelock package alone costs a quarter of a warm check to import."""
+def _exclusive(path: Path) -> Generator[None, None, None]:
+    """
+    Hold an advisory file lock. Importing filelock would take a quarter of a warm check.
+
+    Raises:
+        TimeoutError: another process kept the lock.
+
+    """
     deadline = time.monotonic() + _IDLE
     with path.open("a+b") as file:
-        while True:
-            try:
-                if sys.platform == "win32":
-                    import msvcrt  # ruff: ignore[import-outside-top-level]
-
-                    _ = file.seek(0)
-                    msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)
-                else:
-                    import fcntl  # ruff: ignore[import-outside-top-level]
-
-                    fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                break
-            except OSError:
-                if time.monotonic() > deadline:
-                    raise TimeoutError(f"timed out waiting for {path}") from None
-                time.sleep(0.02)
+        while not _try_lock(file):
+            if time.monotonic() > deadline:
+                raise TimeoutError(f"timed out waiting for {path}")
+            time.sleep(0.02)
         # Closing the file releases the lock.
         yield
 

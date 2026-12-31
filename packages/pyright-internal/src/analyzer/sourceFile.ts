@@ -215,7 +215,8 @@ class WriteableData {
     imports: ImportResult[] | undefined;
 
     // Names whose creation or removal can change how those imports resolve.
-    importNames: string[] = [];
+    // Set by parsing. Unlike the parse results, it survives a cache purge.
+    importNames: string[] | undefined;
     builtinsImport: ImportResult | undefined;
     importInfo: ImportInfoRecord[] = [];
     // True if the file appears to have been deleted.
@@ -468,7 +469,8 @@ export class SourceFile {
         return this._writableData.imports || [];
     }
 
-    getImportNames(): readonly string[] {
+    // Undefined if the current contents were never parsed.
+    getImportNames(): readonly string[] | undefined {
         return this._writableData.importNames;
     }
 
@@ -570,6 +572,7 @@ export class SourceFile {
 
     markDirty(): void {
         this._writableData.fileContentsVersion++;
+        this._writableData.importNames = undefined;
         this._writableData.semanticVersion++;
         this._writableData.noCircularDependencyConfirmed = false;
         this._writableData.isCheckingNeeded = true;

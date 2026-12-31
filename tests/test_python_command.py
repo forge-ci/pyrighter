@@ -48,6 +48,8 @@ def test_adaptive_parallel_and_single_thread_override(tmp_path: Path):
     assert default_run.returncode == 0, default_run.stdout + default_run.stderr
     assert "Using " not in default_run.stdout
     _ = (tmp_path / "large.py").write_text("#" * 65536, encoding="utf-8")
+    # A new configuration has no reusable verdicts, so the whole project is checked.
+    _ = (tmp_path / "pyrightconfig.json").write_text('{"reportMissingImports": "warning"}')
     parallel = run(["pyrighter", "--verbose", "."], cwd=tmp_path, check=False, capture_output=True)
     assert parallel.returncode == 0, parallel.stdout + parallel.stderr
     if (os.cpu_count() or 1) >= 4:

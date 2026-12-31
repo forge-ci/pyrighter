@@ -21,7 +21,7 @@ if (codeCache && process.argv[2] !== 'worker') {
     const flag = process.argv.findIndex((arg) => arg === '--threads' || arg.startsWith('--threads='));
     const requested = flag < 0 ? NaN : parseInt(process.argv[flag].split('=')[1] ?? process.argv[flag + 1]);
     const spare = Math.min(requested || 8, 4, Math.floor(require('os').availableParallelism() / 4));
-    global.__pyrighterSpareWorkers = Array.from({ length: spare > 1 ? spare : 0 }, (_, i) =>
+    global.pyrighterSpareWorkers = Array.from({ length: spare > 1 ? spare : 0 }, (_, i) =>
         fork(__filename, ['worker', String(i), codeCache])
     );
 }
@@ -43,8 +43,8 @@ if (codeCache) {
         { filename, cachedData }
     );
     if (!cachedData || script.cachedDataRejected) {
-        global.__pyrighterSaveCodeCache = () => {
-            global.__pyrighterSaveCodeCache = undefined;
+        global.pyrighterSaveCodeCache = () => {
+            global.pyrighterSaveCodeCache = undefined;
             const temporary = codeCache + '.' + process.pid + '.tmp';
             try {
                 fs.writeFileSync(temporary, script.createCachedData(), { flag: 'wx', mode: 0o600 });

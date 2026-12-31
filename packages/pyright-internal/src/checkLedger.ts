@@ -52,8 +52,10 @@ export function describeModules(program: Program, files: Iterable<Uri>): ModuleR
         visit(program.getSourceFileInfo(file));
     }
     for (let info = pending.pop(); info; info = pending.pop()) {
-        // An import that no check had to read cannot have influenced a result.
-        if (info.sourceFile.isParseRequired()) {
+        // An import that no check had to read cannot have influenced a result. Do not ask for the parse tree:
+        // the program discards trees that it already used when memory runs low.
+        const names = info.sourceFile.getImportNames();
+        if (!names) {
             continue;
         }
         const imports = [...info.imports];
@@ -66,7 +68,7 @@ export function describeModules(program: Program, files: Iterable<Uri>): ModuleR
         modules.push({
             file: info.uri.getFilePath(),
             imports: Array.from(new Set(imports.map((i) => i.uri.getFilePath()))),
-            names: info.sourceFile.getImportNames(),
+            names,
         });
     }
     return modules;
@@ -116,7 +118,10 @@ function intersects(a: Uint8Array, b: Uint8Array) {
 }
 
 function stem(name: string) {
-    return name.replace(/\/$/, '').split('.')[0].replace(/-stubs$/, '');
+    return name
+        .replace(/\/$/, '')
+        .split('.')[0]
+        .replace(/-stubs$/, '');
 }
 
 export class CheckLedger {
@@ -134,12 +139,7 @@ export class CheckLedger {
     }
 
     /** Selects reusable verdicts, or nothing if the change can affect every file. */
-    plan(
-        subjects: readonly Subject[],
-        checked: InputJournal,
-        real: FileSystem,
-        temp: RealTempFile
-    ): Plan | undefined {
+    plan(subjects: readonly Subject[], checked: InputJournal, real: FileSystem, temp: RealTempFile): Plan | undefined {
         if (!this._verdicts.size) {
             return undefined;
         }
@@ -190,7 +190,11 @@ export class CheckLedger {
         }
         const average = costs.length ? costs.reduce((a, b) => a + b, 0) / costs.length : 100;
         const slowest = missing.map((m) => ({ ...m, cost: m.cost ?? average })).sort((a, b) => b.cost - a.cost);
-        return { reused, missing: slowest.map((m) => m.subject), estimate: slowest.reduce((sum, m) => sum + m.cost, 0) };
+        return {
+            reused,
+            missing: slowest.map((m) => m.subject),
+            estimate: slowest.reduce((sum, m) => sum + m.cost, 0),
+        };
     }
 
     /** Adds fresh verdicts. The journal and modules must describe the programs that produced them. */
@@ -436,7 +440,10 @@ export class LedgerStore {
         fs.readdirSync(this._directory)
             // Includes bytecode of other analyzer builds and the JSON snapshots of earlier releases.
             .filter((name) => /^([a-f0-9]{64}(\.ledger|-[a-f0-9]{64}\.json)|code-.*\.(bin|tmp))$/.test(name))
-            .map((name) => ({ file: path.join(this._directory, name), stat: fs.statSync(path.join(this._directory, name)) }))
+            .map((name) => ({
+                file: path.join(this._directory, name),
+                stat: fs.statSync(path.join(this._directory, name)),
+            }))
             .sort((a, b) => b.stat.mtimeMs - a.stat.mtimeMs)
             .forEach(({ file, stat }) => {
                 if ((total += stat.size) > maxStoreBytes) {

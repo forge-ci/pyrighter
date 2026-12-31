@@ -65,7 +65,10 @@ export function isRelevantEntry(name: string, directory: boolean) {
     if (directory && name !== '__pycache__' && !name.startsWith('.')) {
         return true;
     }
-    return /\.(pyi?|pyd|so|dylib|dll|pth|egg|zip|jar|typed)$/i.test(name) || /^(pyproject\.toml|pyrightconfig\.json)$/.test(name);
+    return (
+        /\.(pyi?|pyd|so|dylib|dll|pth|egg|zip|jar|typed)$/i.test(name) ||
+        /^(pyproject\.toml|pyrightconfig\.json)$/.test(name)
+    );
 }
 
 function failure(error: unknown) {
@@ -219,7 +222,12 @@ export class InputJournal {
     }
 }
 
-export function changes(inputs: Input[], checked: InputJournal, real: FileSystem, temp: RealTempFile): Uri[] | undefined {
+export function changes(
+    inputs: Input[],
+    checked: InputJournal,
+    real: FileSystem,
+    temp: RealTempFile
+): Uri[] | undefined {
     const edits: Uri[] = [];
     for (const [op, file, previous] of inputs) {
         if (!operations.has(op) || !path.isAbsolute(file)) {
