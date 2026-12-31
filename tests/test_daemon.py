@@ -232,7 +232,7 @@ def test_reuse_matches_fresh_analysis(project: Workspace, monkeypatch: pytest.Mo
 
     def diagnostics(*args: str) -> tuple[int, list[str]]:
         result = project.cli(*args, "--outputjson", ".")
-        found = json.loads(result.stdout)["generalDiagnostics"]
+        found: list[object] = json.loads(result.stdout)["generalDiagnostics"]
         return result.returncode, sorted(json.dumps(item, sort_keys=True) for item in found)
 
     for number, step in enumerate(steps):
