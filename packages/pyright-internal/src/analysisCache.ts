@@ -1,276 +1,29 @@
-// CLI-only input journal. Replaying negative lookups and directory listings is
-// essential: a new module can change resolution without changing an old file.
-import { createHash, randomUUID } from 'crypto';
-import * as fs from 'fs';
-import * as path from 'path';
-
+// Persistent CLI analysis: a live program for consecutive edits, backed by a ledger of per-file verdicts
+// that survives the process.
 import { AnalyzerService } from './analyzer/service';
+import { CheckLedger, Checked, contextDigest, describeModules, LedgerStore, ModuleRecord, Plan } from './checkLedger';
 import { StandardConsole } from './common/console';
 import { FileDiagnostics } from './common/diagnosticSink';
-import { FileSystem, Stats } from './common/fileSystem';
+import { FileSystem } from './common/fileSystem';
 import { RealTempFile } from './common/realFileSystem';
 import { Uri } from './common/uri/uri';
+import { changes, digest, InputJournal } from './inputJournal';
 
-export function digest(value: string | Buffer) {
-    return createHash('sha256').update(value).digest('hex');
-}
-
-type Operation =
-    | 'readFileSync'
-    | 'existsSync'
-    | 'statSync'
-    | 'readdirEntriesSync'
-    | 'readdirSync'
-    | 'realpathSync'
-    | 'realCasePath';
-type Input = [Operation, string, string];
-const operations = new Set<Operation>([
-    'readFileSync',
-    'existsSync',
-    'statSync',
-    'readdirEntriesSync',
-    'readdirSync',
-    'realpathSync',
-    'realCasePath',
-]);
-
-function kind(stat: Pick<Stats, 'isFile' | 'isDirectory' | 'isSymbolicLink'>) {
-    return stat.isFile() ? 'file' : stat.isDirectory() ? 'directory' : stat.isSymbolicLink() ? 'link' : 'special';
-}
-
-function fingerprint(op: Operation, value: unknown): string {
-    switch (op) {
-        case 'readFileSync':
-            return digest(value as string | Buffer);
-        case 'statSync':
-            return kind(value as Stats);
-        case 'existsSync':
-            return String(value);
-        case 'realpathSync':
-        case 'realCasePath':
-            return (value as Uri).key;
-        case 'readdirSync':
-            return digest(JSON.stringify(value));
-        case 'readdirEntriesSync':
-            return digest(JSON.stringify((value as fs.Dirent[]).map((d) => [d.name, kind(d)])));
-    }
-}
-
-function failure(error: unknown) {
-    return (error as NodeJS.ErrnoException)?.code === 'ENOENT' || (error as NodeJS.ErrnoException)?.code === 'ENOTDIR'
-        ? 'absent'
-        : undefined;
-}
-
-export class InputJournal {
-    private readonly _inputs = new Map<string, Input>();
-    valid = true;
-
-    // Record below Pyright's virtual mappings to observe the actual backing
-    // files. Hash the bytes returned to the analyzer, not a later re-read.
-    observe(real: FileSystem): FileSystem {
-        return new Proxy(real, {
-            get: (target, key) => {
-                const op = key as Operation;
-                const method = Reflect.get(target, key);
-                if (!operations.has(op)) {
-                    if (['readFile', 'readFileText', 'createReadStream', 'writeFileSync'].includes(String(key))) {
-                        return (...args: unknown[]) => {
-                            this.valid = false;
-                            return Reflect.apply(method, target, args);
-                        };
-                    }
-                    return method;
-                }
-                return (uri: Uri, ...args: unknown[]) => {
-                    const file = uri.getFilePath();
-                    if (
-                        !file ||
-                        !path.isAbsolute(file) ||
-                        /\.(zip|egg|jar)[\\/]/i.test(file) ||
-                        (/\.(zip|egg|jar)$/i.test(file) && fs.existsSync(file))
-                    ) {
-                        this.valid = false;
-                    }
-                    let result: unknown;
-                    try {
-                        result = Reflect.apply(method, target, [uri, ...args]);
-                    } catch (error) {
-                        const missing = failure(error);
-                        if (missing) {
-                            this._record(op, file, missing);
-                        } else {
-                            this.valid = false;
-                        }
-                        throw error;
-                    }
-                    this._record(op, file, fingerprint(op, result));
-                    return result;
-                };
-            },
-        });
-    }
-
-    drain() {
-        const entries = this.snapshot();
-        this._inputs.clear();
-        return this.valid ? entries : undefined;
-    }
-
-    merge(inputs: Input[] | undefined) {
-        if (!inputs) {
-            this.valid = false;
-            return;
-        }
-        for (const entry of inputs) {
-            this._record(...entry);
-        }
-    }
-
-    snapshot(): Input[] {
-        return Array.from(this._inputs.values());
-    }
-
-    // Discovery has already read some of these inputs this request. Reuse
-    // those fingerprints across the live program and all disk candidates.
-    replay(op: Operation, file: string, real: FileSystem, temp: RealTempFile) {
-        const previous = this._inputs.get(op + ':' + file);
-        if (previous) {
-            return previous[2];
-        }
-        const uri = Uri.file(file, temp);
-        let current: string | undefined;
-        try {
-            current = fingerprint(op, real[op](uri));
-        } catch (error) {
-            current = failure(error);
-        }
-        if (current !== undefined) {
-            this._record(op, file, current);
-        }
-        return current;
-    }
-
-    // An edit will be read again during analysis. Never promote a pre-edit
-    // digest to the new snapshot.
-    hasRead(file: string) {
-        return this._inputs.has('readFileSync:' + file);
-    }
-
-    forget(file: string) {
-        this._inputs.delete('readFileSync:' + file);
-    }
-
-    private _record(op: Operation, file: string, hash: string) {
-        const key = op + ':' + file;
-        const prior = this._inputs.get(key);
-        if (prior && prior[2] !== hash) {
-            this.valid = false;
-        }
-        this._inputs.set(key, [op, file, hash]);
-    }
-}
-
-function changes(inputs: Input[], checked: InputJournal, real: FileSystem, temp: RealTempFile): Uri[] | undefined {
-    const edits: Uri[] = [];
-    for (const [op, file, previous] of inputs) {
-        if (!operations.has(op) || !path.isAbsolute(file)) {
-            return undefined;
-        }
-        const current = checked.replay(op, file, real, temp);
-        if (current === undefined) {
-            return undefined;
-        }
-        if (current !== previous) {
-            if (op !== 'readFileSync' || previous === 'absent' || current === 'absent' || !file.endsWith('.py')) {
-                return undefined;
-            }
-            edits.push(Uri.file(file, temp));
-        }
-    }
-    return edits;
-}
-
-interface Snapshot {
-    inputs: Input[];
-    diagnostics: unknown[];
-}
-
-const maxBytes = 16 * 1024 * 1024;
-
-class DiagnosticStore {
-    constructor(private _directory: string) {}
-
-    get(key: string, checked: InputJournal, real: FileSystem, temp: RealTempFile) {
-        try {
-            for (const name of this._entries()
-                .filter((n) => n.startsWith(key + '-'))
-                .slice(0, 4)) {
-                const file = path.join(this._directory, name);
-                const stat = fs.lstatSync(file);
-                if (!stat.isFile() || stat.size > maxBytes) {
-                    continue;
-                }
-                const bytes = fs.readFileSync(file);
-                if (name !== key + '-' + digest(bytes) + '.json') {
-                    continue;
-                }
-                const snapshot: Snapshot = JSON.parse(bytes.toString());
-                if (snapshot.inputs.length && changes(snapshot.inputs, checked, real, temp)?.length === 0) {
-                    return snapshot.diagnostics.map(FileDiagnostics.fromJsonObj);
-                }
-            }
-        } catch {
-            // Concurrent eviction, malformed data, and unavailable storage are misses.
-        }
-        return undefined;
-    }
-
-    put(key: string, inputs: Input[], diagnostics: readonly FileDiagnostics[]) {
-        const temporary = path.join(this._directory, randomUUID() + '.tmp');
-        try {
-            const data = JSON.stringify({ inputs, diagnostics: diagnostics.map(FileDiagnostics.toJsonObj) });
-            if (Buffer.byteLength(data) > maxBytes) {
-                return;
-            }
-            fs.writeFileSync(temporary, data, { flag: 'wx', mode: 0o600 });
-            fs.renameSync(temporary, path.join(this._directory, key + '-' + digest(data) + '.json'));
-            let total = 0;
-            let matching = 0;
-            for (const name of this._entries()) {
-                const file = path.join(this._directory, name);
-                if (
-                    (name.startsWith(key + '-') && ++matching > 4) ||
-                    (total += fs.statSync(file).size) > 128 * 1024 * 1024
-                ) {
-                    fs.unlinkSync(file);
-                }
-            }
-        } catch {
-            // Cache failures must not affect the result of a check.
-            try {
-                fs.unlinkSync(temporary);
-            } catch {
-                /* Nothing to clean up. */
-            }
-        }
-    }
-
-    private _entries() {
-        return fs
-            .readdirSync(this._directory)
-            .filter((n) => /^[a-f0-9]{64}-[a-f0-9]{64}\.json$/.test(n))
-            .map((name) => ({ name, time: fs.statSync(path.join(this._directory, name)).mtimeMs }))
-            .sort((a, b) => b.time - a.time)
-            .map((e) => e.name);
-    }
+/** What a program learned while checking. Costs are milliseconds by file path. */
+export interface Inspection {
+    modules: ModuleRecord[];
+    costs: Map<string, number>;
 }
 
 export interface AnalysisPool {
     assertHealthy(): void;
     analyze(edits?: Uri[]): Promise<FileDiagnostics[]>;
+    inspect(): Promise<Inspection>;
     close(): void;
 }
+
+/** Starts workers for the given files, or returns nothing if one process is faster. */
+export type PoolFactory = (selection?: Pick<Plan, 'missing' | 'estimate'>) => AnalysisPool | undefined;
 
 interface LiveAnalysis {
     pool?: AnalysisPool;
@@ -280,16 +33,44 @@ interface LiveAnalysis {
     temp: RealTempFile;
     diagnostics: readonly FileDiagnostics[];
     output: StandardConsole;
+    // The program only checked files without a verdict. The ledger must select files for the next check.
+    partial: boolean;
+}
+
+export function inspectProgram(service: AnalyzerService, journal: InputJournal): Inspection {
+    const program = service.backgroundAnalysisProgram.program;
+    const costs = new Map<string, number>();
+    for (const info of program.getSourceFileInfoList()) {
+        const cost = info.sourceFile.getCheckTime();
+        if (cost !== undefined) {
+            costs.set(info.uri.getFilePath(), cost);
+        }
+    }
+    return { modules: describeModules(program, (file) => journal.hasRead(file)), costs };
+}
+
+// Settings arrive from several config sources and the command line. Hash the resolved result, so editing an
+// unrelated section of pyproject.toml keeps every verdict.
+function describeConfig(service: AnalyzerService) {
+    return JSON.stringify(service.getConfigOptions(), (_, value) => {
+        if (Uri.is(value)) {
+            return value.key;
+        }
+        if (value instanceof RegExp) {
+            return String(value);
+        }
+        return value instanceof Map || value instanceof Set ? Array.from(value) : value;
+    });
 }
 
 export class PersistentAnalysis {
     private _live?: LiveAnalysis;
-    private readonly _store: DiagnosticStore;
+    private _ledger?: { key: string; ledger: CheckLedger };
     mode = 'cold';
+    // This process has run the checker, so its bytecode is worth keeping.
+    checkedInProcess = false;
 
-    constructor(directory: string, private _identity: string) {
-        this._store = new DiagnosticStore(directory);
-    }
+    constructor(private readonly _directory: string, private readonly _analyzer: string) {}
 
     clear() {
         this._live?.pool?.close();
@@ -306,24 +87,36 @@ export class PersistentAnalysis {
         real: FileSystem,
         temp: RealTempFile,
         output: StandardConsole,
-        createPool: (() => AnalysisPool) | undefined,
+        createPool: PoolFactory,
         report: (diagnostics: readonly FileDiagnostics[], count: number) => number
     ): Promise<number> {
         const program = service.backgroundAnalysisProgram.program;
-        const files = program
-            .getSourceFileInfoList()
-            .filter((f) => f.isTracked)
-            .map((f) => f.uri.key);
+        const config = service.getConfigOptions();
+        const tracked = program.getSourceFileInfoList().filter((f) => f.isTracked);
+        const subjects = tracked.map((f) => ({
+            file: f.uri.getFilePath(),
+            context: contextDigest(program.getBaselinedErrors(f.uri)),
+        }));
         const searchPaths = service.getImportResolver().getPythonSearchPaths();
         const key = digest(
             JSON.stringify([
-                this._identity,
-                !!createPool,
-                files,
-                service.getConfigOptions().defaultPythonVersion,
+                tracked.map((f) => f.uri.key),
+                config.defaultPythonVersion,
                 searchPaths.map((p) => p.key),
                 journal.snapshot(),
             ])
+        );
+        const store = new LedgerStore(this._directory, config.projectRoot.getFilePath());
+        const ledgerKey = digest(
+            store.portable(
+                JSON.stringify([
+                    this._analyzer,
+                    // Messages are localized.
+                    ['LC_ALL', 'LC_MESSAGES', 'LANG', 'LANGUAGE'].map((name) => process.env[name]),
+                    describeConfig(service),
+                    searchPaths.map((p) => p.key),
+                ])
+            )
         );
         // Replay into a separate journal so a cache miss cannot add obsolete
         // paths from an older snapshot to the new program.
@@ -343,8 +136,29 @@ export class PersistentAnalysis {
         ) {
             edits = undefined;
         }
+
+        if (this._ledger?.key !== ledgerKey) {
+            const baseline = config.baselineFile ?? program.getBaselineUri();
+            const roots = [
+                config.projectRoot,
+                config.stubPath,
+                config.typeshedPath,
+                ...(config.defaultExtraPaths ?? []),
+                ...config.executionEnvironments.flatMap((env) => [env.root, ...env.extraPaths]),
+                ...searchPaths,
+            ];
+            const ledger = new CheckLedger(
+                roots.flatMap((uri) => (uri ? [uri.getFilePath()] : [])),
+                (file) => file === baseline.getFilePath() || /[\\/](pyproject\.toml|pyrightconfig\.json)$/.test(file)
+            );
+            store.load(ledgerKey, ledger);
+            this._ledger = { key: ledgerKey, ledger };
+        }
+        const ledger = this._ledger.ledger;
+
         let diagnostics: readonly FileDiagnostics[];
-        if (live && edits) {
+        let fresh: { selected: typeof subjects; inspection: Inspection } | undefined;
+        if (live && edits && !live.partial) {
             diagnostics = live.diagnostics;
             this.mode = 'memory';
             if (edits.length) {
@@ -359,45 +173,98 @@ export class PersistentAnalysis {
                     retained.analyze();
                     diagnostics = retained.getDiagnostics(live.service.getConfigOptions(), false);
                 }
-                if (edits.some((uri) => !live.journal.hasRead(uri.getFilePath()))) {
-                    live.journal.valid = false;
-                }
+                this._requireReads(live, edits);
                 live.diagnostics = diagnostics;
+                fresh = {
+                    selected: subjects,
+                    inspection: (await live.pool?.inspect()) ?? inspectProgram(live.service, live.journal),
+                };
             }
         } else {
-            this.clear();
-            const saved = journal.valid ? this._store.get(key, checked, real, temp) : undefined;
-            if (saved) {
+            const plan = journal.valid ? ledger.plan(subjects, checked, real, temp) : undefined;
+            if (plan && !plan.missing.length) {
                 this.mode = 'disk';
-                diagnostics = saved;
+                // A partial program stays warm for the next edit.
+                if (!live?.partial) {
+                    this.clear();
+                }
+                diagnostics = plan.reused;
             } else {
-                this.mode = 'cold';
-                const pool = createPool?.();
-                this._live = { key, service, journal, temp, diagnostics: [], output, pool };
+                const selection = plan?.reused.length ? plan : undefined;
+                this.mode = selection ? 'partial' : 'cold';
+                if (live?.partial && edits && selection) {
+                    edits.forEach((uri) => live.journal.forget(uri.getFilePath()));
+                    live.service.backgroundAnalysisProgram.program.markFilesDirty(edits, true);
+                } else {
+                    this.clear();
+                    this._live = { key, service, journal, temp, diagnostics: [], output, partial: !!selection };
+                }
+                const active = this._live!;
+                const pool = createPool(selection);
+                this.checkedInProcess ||= !pool;
+                active.pool = pool;
+                const retained = active.service.backgroundAnalysisProgram.program;
                 if (pool) {
                     diagnostics = await pool.analyze();
+                } else if (selection) {
+                    diagnostics = selection.missing.flatMap(({ file }) => {
+                        const uri = Uri.file(file, active.temp);
+                        retained.analyzeFile(uri);
+                        return retained.getDiagnostics(active.service.getConfigOptions(), false, uri);
+                    });
                 } else {
-                    program.analyze();
-                    diagnostics = program.getDiagnostics(service.getConfigOptions(), false);
+                    retained.analyze();
+                    diagnostics = retained.getDiagnostics(active.service.getConfigOptions(), false);
                 }
-                this._live.diagnostics = diagnostics;
+                fresh = {
+                    selected: selection?.missing ?? subjects,
+                    inspection: (await pool?.inspect()) ?? inspectProgram(active.service, active.journal),
+                };
+                if (selection) {
+                    if (pool) {
+                        pool.close();
+                        active.pool = undefined;
+                    }
+                    diagnostics = [...selection.reused, ...diagnostics];
+                }
+                active.diagnostics = diagnostics;
             }
         }
         // The retained analyzer still logs to its original console.
         if (this._live?.output.errorWasLogged) {
             output.errorWasLogged = true;
         }
-        const status = report(diagnostics, files.length);
+        const status = report(diagnostics, tracked.length);
         const active = this._live;
-        if (status > 1 || !journal.valid || !active?.journal.valid) {
+        if (status > 1 || !journal.valid || (active && !active.journal.valid)) {
             this.clear();
-        } else if (this.mode === 'cold' || this.mode === 'incremental') {
-            this._store.put(key, active.journal.snapshot(), diagnostics);
+            this._ledger = undefined;
+        } else {
+            if (fresh && active) {
+                const byFile = new Map(diagnostics.map((d) => [d.fileUri.getFilePath(), d]));
+                const { modules, costs } = fresh.inspection;
+                const results: Checked[] = fresh.selected.map((subject) => ({
+                    ...subject,
+                    cost: costs.get(subject.file) ?? 0,
+                    diagnostics: byFile.get(subject.file),
+                }));
+                ledger.record(results, modules, active.journal.snapshot());
+            }
+            if (ledger.isDirty) {
+                store.save(ledgerKey, ledger);
+            }
         }
         if (active?.service !== service) {
             service.dispose();
             temp.dispose();
         }
         return status;
+    }
+
+    // An edited file that nothing read again leaves the journal without its current hash.
+    private _requireReads(live: LiveAnalysis, edits: Uri[]) {
+        if (edits.some((uri) => !live.journal.hasRead(uri.getFilePath()))) {
+            live.journal.valid = false;
+        }
     }
 }

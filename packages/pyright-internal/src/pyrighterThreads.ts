@@ -77,3 +77,11 @@ export function isSmallProject<T>(files: readonly T[], sizeOf: (file: T) => numb
     }
     return true;
 }
+
+// Estimates come from warmed-up workers, so a fresh worker takes several times this long. Smaller shares cost
+// more in startup than they save.
+export const MIN_WORKER_COST_MS = 400;
+
+export function resolveWorkerCount(estimatedMs: number, maxThreadCount: number): number {
+    return Math.max(1, Math.min(maxThreadCount, Math.ceil(estimatedMs / MIN_WORKER_COST_MS)));
+}

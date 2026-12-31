@@ -9,23 +9,25 @@ import queue
 import re
 import secrets
 import sys
-from contextlib import suppress
+import time
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from enum import Enum
 from io import BytesIO
 from multiprocessing import AuthenticationError
 from multiprocessing.connection import Client, Listener
 from pathlib import Path
-from subprocess import PIPE, Popen, run  # ruff: ignore[suspicious-subprocess-import] fixed executables, no shell
+from subprocess import PIPE, Popen  # ruff: ignore[suspicious-subprocess-import] fixed executables, no shell
 from threading import Thread
 from typing import IO, TYPE_CHECKING, cast
 
 from nodejs_wheel.executable import ROOT_DIR
 
-from pyrighter._vendor.running_process.broker_v2 import Service
-
 if TYPE_CHECKING:
+    from collections.abc import Iterator
     from multiprocessing.connection import Connection as UnixConnection, PipeConnection
+
+    from pyrighter._vendor.running_process.broker_v2 import Service
 
     Connection = UnixConnection | PipeConnection
 
@@ -39,6 +41,7 @@ class _Mode(Enum):
     INCREMENTAL = "incremental"
     MEMORY = "memory"
     DISK = "disk"
+    PARTIAL = "partial"
 
 
 @dataclass(frozen=True)
@@ -163,6 +166,9 @@ class _Endpoint:
 
     @property
     def service(self) -> Service:
+        # Protobuf is slow to import. Both processes load it while Node starts.
+        from pyrighter._vendor.running_process.broker_v2 import Service  # ruff: ignore[import-outside-top-level]
+
         return Service("pyrighter-" + self.path.stem[-32:], "1.0.0")
 
     def request(self, command: bytes) -> bytes:
@@ -207,12 +213,17 @@ def _serve(path: Path) -> None:
     with Client(bootstrap.address, authkey=bootstrap.key) as startup:
         # The launcher's sidecar never receives the caller's secrets or CLI arguments.
         invocation = parse_invocation(startup.recv_bytes())
+        analyzer = _digest((_PACKAGE / "dist/pyright.js").read_bytes())
         command = [
             str(_NODE),
+            # Bytecode survives garbage collection, so the analyzer can store it for the next process.
+            "--no-flush-bytecode",
             str(_PACKAGE / "index.js"),
             "--internal-pyrighter-server",
             str(path.parent),
-            path.stem.split("-")[-1],
+            analyzer,
+            # V8 rejects bytecode from another Node version. Separate files keep two installations from competing.
+            str(path.parent / f"code-{_digest((analyzer + str(_NODE)).encode())[:32]}.bin"),
             *invocation.args,
         ]
         with (
@@ -231,6 +242,47 @@ def _serve(path: Path) -> None:
                     path.unlink()
 
 
+@contextmanager
+def _restricted_process(allowed: set[str]) -> Iterator[None]:
+    """Hide the caller's environment and create private files while launching."""
+    environment = dict(os.environ)
+    umask = os.umask(0o077) if os.name == "posix" else None
+    for name in environment:
+        if name.upper() not in allowed:
+            del os.environ[name]
+    try:
+        yield
+    finally:
+        os.environ.update(environment)
+        if umask is not None:
+            _ = os.umask(umask)
+
+
+@contextmanager
+def _exclusive(path: Path) -> Iterator[None]:
+    """Hold an advisory file lock. The filelock package alone costs a quarter of a warm check to import."""
+    deadline = time.monotonic() + _IDLE
+    with path.open("a+b") as file:
+        while True:
+            try:
+                if sys.platform == "win32":
+                    import msvcrt  # ruff: ignore[import-outside-top-level]
+
+                    _ = file.seek(0)
+                    msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)
+                else:
+                    import fcntl  # ruff: ignore[import-outside-top-level]
+
+                    fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError:
+                if time.monotonic() > deadline:
+                    raise TimeoutError(f"timed out waiting for {path}") from None
+                time.sleep(0.02)
+        # Closing the file releases the lock.
+        yield
+
+
 def _bootstrap(path: Path, args: list[str], callback: Listener, key: bytes) -> _Endpoint:
     # running-process records the launch environment in a sidecar. Only
     # pass paths needed to locate the runtime and the Python interpreter.
@@ -247,13 +299,16 @@ def _bootstrap(path: Path, args: list[str], callback: Listener, key: bytes) -> _
         "LD_LIBRARY_PATH",
         "DYLD_LIBRARY_PATH",
     }
-    launched = run(  # ruff: ignore[subprocess-without-shell-equals-true] fixed interpreter
-        [sys.executable, "-I", "-m", "pyrighter._launch", str(path)],
-        env={k: v for k, v in os.environ.items() if k.upper() in allowed},
-        check=False,
-    )
-    if launched.returncode:
-        raise RuntimeError("running-process failed to launch the broker")
+    from running_process.daemon import spawn_daemon  # ruff: ignore[import-outside-top-level] cold path only
+
+    # Each trampoline has its own private runtime, including racing launches.
+    name = "pyrighter-" + secrets.token_hex(12)
+    with _restricted_process(allowed):
+        _ = spawn_daemon(
+            [sys.executable, "-I", "-m", "pyrighter._broker", str(path), name],
+            name=name,
+            cwd=Path.cwd(),
+        )
     with _accept(callback, 30) as startup:
         startup.send_bytes(json.dumps([args, dict(os.environ)]).encode())
         if not startup.poll(30):
@@ -282,9 +337,7 @@ def _stop(path: Path) -> None:
 def _start_or_stop(root: Path, workspace: str, target: Path | None, args: list[str]) -> bytes:
     # Serialize discovery and startup. Established brokers serialize their own
     # clients, so warm checks need neither a workspace lock nor its imports.
-    from filelock import FileLock  # ruff: ignore[import-outside-top-level] cold path only
-
-    with FileLock(str(root / (workspace + ".lock")), timeout=_IDLE):
+    with _exclusive(root / (workspace + ".lock")):
         paths = list(root.glob(workspace + "-*.sock"))
         if target is None:
             for path in paths:
@@ -340,12 +393,12 @@ def check(args: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    from running_process.daemon import cleanup_runtime
-
     runtime = sys.argv[2]
     if not re.fullmatch(r"pyrighter-[0-9a-f]{24}", runtime):
         raise ValueError("invalid trampoline name")
     try:
         _serve(Path(sys.argv[1]))
     finally:
+        from running_process.daemon import cleanup_runtime
+
         cleanup_runtime(runtime)

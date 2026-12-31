@@ -19,7 +19,7 @@ import * as os from 'os';
 import isCI from 'is-ci';
 
 import { ChildProcess, fork, spawnSync } from 'child_process';
-import { AnalysisPool, InputJournal, PersistentAnalysis } from './analysisCache';
+import { AnalysisPool, Inspection, inspectProgram, PersistentAnalysis, PoolFactory } from './analysisCache';
 import { serve } from './analysisDaemon';
 import { AnalysisResults } from './analyzer/analysis';
 import { PackageTypeReport, TypeKnownStatus } from './analyzer/packageTypeReport';
@@ -34,6 +34,8 @@ import {
 } from './analyzer/typeStubGeneration';
 import { writeGeneratedTypeStubFiles } from './analyzer/typeStubOutput';
 import { maxSourceFileSize } from './analyzer/sourceFile';
+import { getCodeCachePath, saveCodeCache } from './codeCache';
+import { InputJournal } from './inputJournal';
 import { initializeDependencies } from './common/asyncInitialization';
 import { ChokidarFileWatcherProvider } from './common/chokidarFileWatcherProvider';
 import { CommandLineOptions as PyrightCommandLineOptions } from './common/commandLineOptions';
@@ -42,6 +44,7 @@ import { fail } from './common/debug';
 import { createDeferred, Deferred } from './common/deferred';
 import { Diagnostic, DiagnosticCategory } from './common/diagnostic';
 import { FileDiagnostics } from './common/diagnosticSink';
+import { TempFile } from './common/fileSystem';
 import { FullAccessHost } from './common/fullAccessHost';
 import { combinePaths, normalizePath } from './common/pathUtils';
 import { PythonVersion } from './common/pythonVersion';
@@ -55,11 +58,18 @@ import { Uri } from './common/uri/uri';
 import { getFileSpec, tryStat } from './common/uri/uriUtils';
 import { watchSourceEdits } from './common/zccacheWatcher';
 import { PyrightFileSystem } from './pyrightFileSystem';
+import { configureSpareWorkers, takeSpareWorkers } from './spareWorkers';
 import { slogan, toolName } from './constants';
 import pyrighterVersion from './pyrighterVersion.json';
-import { isSmallProject, resolveThreadCount, shouldUseSingleThreaded } from './pyrighterThreads';
+import {
+    isSmallProject,
+    MIN_WORKER_COST_MS,
+    resolveThreadCount,
+    resolveWorkerCount,
+    shouldUseSingleThreaded,
+} from './pyrighterThreads';
 import version from './version.json';
-import * as core from '@actions/core';
+// The package index also loads an HTTP client, a third of the CLI's startup time.
 import * as command from '@actions/core/lib/command';
 import { convertDiagnostics } from 'pyright-to-gitlab-ci/src/converter';
 import path from 'path';
@@ -525,6 +535,7 @@ async function processArgs(persistent?: PersistentAnalysis): Promise<ExitStatus>
     if (persistent && journal) {
         const start = Date.now();
         options.languageServerSettings.enableAmbientAnalysis = false;
+        configureSpareWorkers(workerSetup(options, tempFile, /* warm */ true));
         service.setOptions(options);
         service.enumerateSourceFiles(0);
         if (output.errorWasLogged) {
@@ -534,24 +545,34 @@ async function processArgs(persistent?: PersistentAnalysis): Promise<ExitStatus>
         }
         const { threadCount, explicit } = resolveThreadCount(args, os.cpus().length);
         const files = service.backgroundAnalysisProgram.program.getSourceFileInfoList().filter((f) => f.isTracked);
-        const parallel =
-            !shouldUseSingleThreaded(files.length, threadCount, explicit) &&
-            (explicit || !isSmallProject(files, (file) => tryStat(service.fs, file.uri)?.size ?? Infinity));
-        const count = Math.min(threadCount, files.length);
-        if (parallel) {
-            output.info('Found ' + files.length + ' files to analyze');
+        const pool: PoolFactory = (selection) => {
+            const indexes = new Map(files.map((f, i) => [f.uri.getFilePath(), i]));
+            const selected = selection?.missing.map((subject) => indexes.get(subject.file)!) ?? files.map((_, i) => i);
+            const total = selected.length;
+            const parallel =
+                !shouldUseSingleThreaded(total, threadCount, explicit) &&
+                (selection
+                    ? selection.estimate >= MIN_WORKER_COST_MS * 2
+                    : explicit || !isSmallProject(files, (file) => tryStat(service.fs, file.uri)?.size ?? Infinity));
+            if (!parallel) {
+                takeSpareWorkers(0);
+                return undefined;
+            }
+            const count = selection
+                ? resolveWorkerCount(selection.estimate, Math.min(threadCount, total))
+                : Math.min(threadCount, total);
+            output.info('Found ' + total + ' files to analyze');
             output.info('Using ' + count + ' threads');
-        }
-        const pool = parallel
-            ? () =>
-                  createPool(
-                      options,
-                      service,
-                      count,
-                      files.map((f) => f.uri.toString()),
-                      journal
-                  )
-            : undefined;
+            return createPool(
+                options,
+                service,
+                count,
+                files.map((f) => f.uri.toString()),
+                selected,
+                !!selection,
+                journal
+            );
+        };
         return persistent.check(service, journal, real, tempFile, output, pool, (diagnostics, filesInProgram) => {
             const errors = outputResults(
                 args,
@@ -786,37 +807,57 @@ async function runSingleThreaded(
     return await exitStatus.promise;
 }
 
+// Almost every module needs these. A worker that waits for the parent binds them early.
+const commonImports = [
+    'import argparse, collections.abc, contextlib, dataclasses, enum, functools, json, os, pathlib, re, subprocess, sys',
+    'import typing',
+    'def main(argv: typing.Sequence[str]) -> dict[str, list[str]]:',
+    '    files = [p.name for p in pathlib.Path(argv[0]).iterdir() if re.match(r"x", p.name)]',
+    '    done = subprocess.run(argv, check=False, capture_output=True, text=True, encoding="utf-8")',
+    '    return {os.fspath(argv[0]): files, "out": sorted(done.stdout.splitlines(), key=lambda s: len(s))}',
+    '',
+].join('\n');
+
+function workerSetup(options: PyrightCommandLineOptions, tempFile: TempFile, warm: boolean) {
+    return JSON.stringify({ action: 'setOptions', data: options, folder: tempFile.tmpdir().getFilePath(), warm });
+}
+
 function createPool(
     options: PyrightCommandLineOptions,
     service: AnalyzerService,
     workerCount: number,
     trackedFiles: string[],
+    selected: number[],
+    partial: boolean,
     journal: InputJournal
 ): AnalysisPool {
     // Keep adjacent modules on the same worker. Steal small batches from
     // busy workers as queues empty, then retain ownership across edits.
-    const queues = Array.from({ length: workerCount }, () => [] as number[]);
-    trackedFiles.forEach((_, i) => queues[Math.floor((i * workerCount) / trackedFiles.length)].push(i));
+    // A short list arrives with the slowest file first. Hand it out one by one.
+    const queues: number[][] = Array.from({ length: partial ? 1 : workerCount }, () => []);
+    selected.forEach((file, i) => queues[Math.floor((i * queues.length) / selected.length)].push(file));
     queues.forEach((q) => q.reverse());
     const workers: ChildProcess[] = [];
     const latest = new Map<string, FileDiagnostics>();
     const close = () => workers.forEach((worker) => worker.kill());
-    const folder = service.serviceProvider.get(ServiceKeys.tempFile).tmpdir().getFilePath();
-    const setup = JSON.stringify({ action: 'setOptions', data: options, trackedFiles });
+    const setup = workerSetup(options, service.serviceProvider.get(ServiceKeys.tempFile), /* warm */ false);
+    const track = JSON.stringify({ action: 'track', trackedFiles });
     try {
-        for (let i = 0; i < workerCount; i++) {
-            const worker = fork(process.argv[1], ['worker', String(i), folder]);
+        workers.push(...takeSpareWorkers(workerCount));
+        while (workers.length < workerCount) {
+            const worker = fork(process.argv[1], ['worker', String(workers.length), getCodeCachePath()]);
             workers.push(worker);
             worker.on('error', () => worker.kill());
             worker.send(setup);
         }
+        workers.forEach((worker) => worker.send(track));
     } catch (error) {
         close();
         throw error;
     }
 
     function request(worker: ChildProcess, action: string, data: number[] | string[]) {
-        return new Promise<FileDiagnostics[]>((resolve, reject) => {
+        return new Promise<any>((resolve, reject) => {
             if (!worker.connected) {
                 reject(new Error('Analysis worker disconnected'));
                 return;
@@ -838,7 +879,7 @@ function createPool(
                         throw new Error('Invalid analysis worker response');
                     }
                     journal.merge(result.data.inputs);
-                    resolve(result.data.diagnostics.map(FileDiagnostics.fromJsonObj));
+                    resolve(result.data);
                 } catch (error) {
                     reject(error);
                 }
@@ -850,8 +891,22 @@ function createPool(
         });
     }
 
+    async function diagnose(worker: ChildProcess, action: string, data: number[] | string[]) {
+        const result = await request(worker, action, data);
+        return result.diagnostics.map(FileDiagnostics.fromJsonObj) as FileDiagnostics[];
+    }
+
     return {
         close,
+        async inspect() {
+            const results = await Promise.all(workers.map((worker) => request(worker, 'inspect', [])));
+            const inspection: Inspection = { modules: [], costs: new Map() };
+            for (const { modules, costs } of results) {
+                inspection.modules.push(...modules);
+                costs.forEach(([file, cost]: [string, number]) => inspection.costs.set(file, cost));
+            }
+            return inspection;
+        },
         assertHealthy() {
             if (workers.some((worker) => !worker.connected)) {
                 throw new Error('Analysis worker disconnected');
@@ -861,7 +916,7 @@ function createPool(
             const batches = await Promise.all(
                 workers.map(async (worker, index) => {
                     if (edits) {
-                        return request(
+                        return diagnose(
                             worker,
                             'refresh',
                             edits.map((uri) => uri.toString())
@@ -871,9 +926,9 @@ function createPool(
                     for (let i = 0; i < queues.length; i++) {
                         const queue = queues[(index + i) % queues.length];
                         while (queue.length) {
-                            const count = Math.min(16, Math.ceil(queue.length / workerCount));
+                            const count = partial ? 1 : Math.min(16, Math.ceil(queue.length / workerCount));
                             diagnostics.push(
-                                ...(await request(worker, 'analyzeFiles', queue.splice(-count).reverse()))
+                                ...(await diagnose(worker, 'analyzeFiles', queue.splice(-count).reverse()))
                             );
                         }
                     }
@@ -894,7 +949,7 @@ function createPool(
 
 // This is the message loop for a worker process used for
 // multi-threaded analysis.
-function runWorkerMessageLoop(workerNum: number, tempFolderName: string) {
+function runWorkerMessageLoop(workerNum: number) {
     let serviceProvider: ServiceProvider | undefined;
     let service: AnalyzerService | undefined;
     let fileSystem: PyrightFileSystem | undefined;
@@ -903,6 +958,16 @@ function runWorkerMessageLoop(workerNum: number, tempFolderName: string) {
     const opened = new Set<string>();
     let version = 1;
     const journal = new InputJournal();
+    // The parent receives each input once. Keep a record to describe the import graph.
+    const history = new InputJournal();
+    const drainJournal = () => {
+        const inputs = journal.drain();
+        inputs?.forEach(([op, file, hash]) => {
+            history.forget(file);
+            history.merge([[op, file, hash]]);
+        });
+        return inputs;
+    };
     process.once('disconnect', () => process.exit(0));
 
     const sendMessageToParent = (message: string, data: any) => {
@@ -933,7 +998,7 @@ function runWorkerMessageLoop(workerNum: number, tempFolderName: string) {
                 }
 
                 const output = new StderrConsole(logLevel);
-                const tempFile = new RealTempFile(tempFolderName);
+                const tempFile = new RealTempFile(messageObj.folder);
                 fileSystem = new PyrightFileSystem(
                     journal.observe(createFromRealFileSystem(tempFile, output, new ChokidarFileWatcherProvider(output)))
                 );
@@ -953,8 +1018,31 @@ function runWorkerMessageLoop(workerNum: number, tempFolderName: string) {
                 options.languageServerSettings.enableAmbientAnalysis = false;
                 options.languageServerSettings.checkOnlyOpenFiles = true;
                 service.setOptions(options);
+                if (messageObj.warm) {
+                    const uri = service.getConfigOptions().projectRoot.combinePaths('.pyrighter-warmup.py');
+                    service.setFileOpened(uri, version, commonImports);
+                    service.backgroundAnalysisProgram.program.analyzeFile(uri);
+                }
+                break;
+            }
+
+            case 'track': {
+                if (!service) {
+                    break;
+                }
                 trackedFiles = (messageObj.trackedFiles as string[]).map((path) => Uri.parse(path, serviceProvider!));
                 service.backgroundAnalysisProgram.setTrackedFiles(trackedFiles);
+                break;
+            }
+
+            case 'inspect': {
+                if (service) {
+                    const { modules, costs } = inspectProgram(service, history);
+                    sendMessageToParent('analysisResults', { inputs: [], modules, costs: Array.from(costs) });
+                    if (workerNum === 0) {
+                        setImmediate(saveCodeCache);
+                    }
+                }
                 break;
             }
 
@@ -974,7 +1062,7 @@ function runWorkerMessageLoop(workerNum: number, tempFolderName: string) {
                     program.markFilesDirty(edits, true);
                     program.analyze();
                     sendMessageToParent('analysisResults', {
-                        inputs: journal.drain(),
+                        inputs: drainJournal(),
                         diagnostics: program
                             .getDiagnostics(service.getConfigOptions(), true)
                             .filter((file) => opened.has(file.fileUri.key))
@@ -1009,7 +1097,7 @@ function runWorkerMessageLoop(workerNum: number, tempFolderName: string) {
                         batch.push(...program.getDiagnostics(service.getConfigOptions(), false, uri));
                     }
                     sendMessageToParent('analysisResults', {
-                        inputs: journal.drain(),
+                        inputs: drainJournal(),
                         diagnostics: batch.map((file) => FileDiagnostics.toJsonObj(file)),
                     });
                 }
@@ -1551,7 +1639,7 @@ const reportDiagnosticsAsGithubActionsCommands = (
 ): DiagnosticResult => {
     const report = reportDiagnosticsAsJsonWithoutLogging(fileDiagnostics, minSeverityLevel, filesInProgram, timeInSec);
     for (const diagnostic of convertDiagnosticsForCiOutput(report.generalDiagnostics)) {
-        core.info(diagnosticToString(diagnostic, /* forCommand */ false));
+        process.stdout.write(diagnosticToString(diagnostic, /* forCommand */ false) + os.EOL);
 
         if (!isDiagnosticIncluded(diagnostic.severity, minSeverityLevel)) {
             continue;
@@ -1580,7 +1668,8 @@ const reportDiagnosticsAsGithubActionsCommands = (
 
     const result = pyrightJsonResultsToDiagnosticResult(report);
     if (result.errorCount !== 0) {
-        core.setFailed(pluralize(result.errorCount, 'error', 'errors'));
+        process.exitCode = ExitStatus.ErrorsReported;
+        command.issueCommand('error', {}, pluralize(result.errorCount, 'error', 'errors'));
     }
     printDiagnosticSummary(result);
     return result;
@@ -1657,7 +1746,7 @@ export async function main() {
     // Is this a worker process for multi-threaded analysis?
     if (process.send && process.argv[2] === 'worker') {
         const workerNumber = parseInt(process.argv[3]);
-        runWorkerMessageLoop(workerNumber, process.argv[4]);
+        runWorkerMessageLoop(workerNumber);
         return;
     }
 

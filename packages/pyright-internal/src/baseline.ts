@@ -212,7 +212,7 @@ export class BaselineHandler {
             moduleUri = moduleUri.withFragment(cell.toString());
         }
         diagnostics.sort(compareDiagnostics);
-        const baselinedErrorsForFile = this._getBaselinedErrorsForFile(moduleUri);
+        const baselinedErrorsForFile = this.getBaselinedErrorsForFile(moduleUri);
         if (!baselinedErrorsForFile) {
             return diagnostics;
         }
@@ -305,7 +305,7 @@ export class BaselineHandler {
         return relativePath;
     };
 
-    private _getBaselinedErrorsForFile = (file: Uri): BaselinedDiagnostic[] => {
+    getBaselinedErrorsForFile = (file: Uri): BaselinedDiagnostic[] => {
         const relativePath = this._formatUriForBaseline(file);
         let result;
         // if this is undefined it means the file isn't in the workspace

@@ -48,6 +48,7 @@ import { Checker } from './checker';
 import { CircularDependency } from './circularDependency';
 import * as CommentUtils from './commentUtils';
 import { ImportResolver } from './importResolver';
+import { collectImportNames } from './importNames';
 import { ImportResult } from './importResult';
 import { isWorkflowDslModule } from './pyrighterChecker';
 import { Scope } from './scope';
@@ -212,6 +213,9 @@ class WriteableData {
 
     // Information about implicit and explicit imports from this file.
     imports: ImportResult[] | undefined;
+
+    // Names whose creation or removal can change how those imports resolve.
+    importNames: string[] = [];
     builtinsImport: ImportResult | undefined;
     importInfo: ImportInfoRecord[] = [];
     // True if the file appears to have been deleted.
@@ -462,6 +466,10 @@ export class SourceFile {
 
     getImports(): ImportResult[] {
         return this._writableData.imports || [];
+    }
+
+    getImportNames(): readonly string[] {
+        return this._writableData.importNames;
     }
 
     getBuiltinsImport(): ImportResult | undefined {
@@ -860,6 +868,10 @@ export class SourceFile {
                     );
 
                     this._writableData.imports = importResult.imports;
+                    this._writableData.importNames = collectImportNames(
+                        parseFileResults.parserOutput.importedModules,
+                        importResult.imports
+                    );
                     this._writableData.builtinsImport = importResult.builtinsImportResult;
                     this._writableData.importInfo = importResult.importInfo;
 

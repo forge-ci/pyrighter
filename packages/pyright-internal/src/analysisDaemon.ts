@@ -1,22 +1,29 @@
 // A single broker owns this pipe and serializes checks. No application
 // request can change the analyzer arguments, working directory or environment.
-import { Console } from 'console';
 import { createInterface } from 'readline';
-import { Writable } from 'stream';
+import { format } from 'util';
 
 import { PersistentAnalysis } from './analysisCache';
+import { saveCodeCache, setCodeCachePath } from './codeCache';
+import { takeSpareWorkers } from './spareWorkers';
 
-function capture(append: (text: string) => void) {
-    return new Writable({
-        write(chunk, encoding, done) {
-            append(chunk.toString());
-            done();
-        },
+// Node's Console class is unavailable in a process restored from a startup snapshot.
+function captureConsole(stdout: (text: string) => void, stderr: (text: string) => void): Console {
+    const out = (...args: unknown[]) => stdout(format(...args) + '\n');
+    const err = (...args: unknown[]) => stderr(format(...args) + '\n');
+    return Object.assign(Object.create(global.console), {
+        log: out,
+        info: out,
+        debug: out,
+        error: err,
+        warn: err,
+        trace: err,
     });
 }
 
 export async function serve(run: (state: PersistentAnalysis) => Promise<number>) {
-    const [directory, id] = process.argv.splice(2, 3).slice(1);
+    const [directory, id, codeCache] = process.argv.splice(2, 4).slice(1);
+    setCodeCachePath(codeCache);
     const state = new PersistentAnalysis(directory, id);
     const requests = createInterface({ input: process.stdin });
     try {
@@ -37,11 +44,10 @@ export async function serve(run: (state: PersistentAnalysis) => Promise<number>)
                 reply.stderr += chunk;
                 return true;
             };
-            global.console = new Console({
-                stdout: capture((s) => (reply.stdout += s)),
-                stderr: capture((s) => (reply.stderr += s)),
-                colorMode: false,
-            });
+            global.console = captureConsole(
+                (text) => (reply.stdout += text),
+                (text) => (reply.stderr += text)
+            );
             try {
                 state.mode = 'cold';
                 reply.status = await run(state);
@@ -49,6 +55,7 @@ export async function serve(run: (state: PersistentAnalysis) => Promise<number>)
             } catch (error) {
                 reply.stderr += 'Pyrighter daemon analysis failed: ' + String(error) + '\n';
             } finally {
+                takeSpareWorkers(0);
                 global.console = original;
                 process.stdout.write = stdout;
                 process.stderr.write = stderr;
@@ -58,6 +65,10 @@ export async function serve(run: (state: PersistentAnalysis) => Promise<number>)
                 state.clear();
             }
             process.stdout.write(JSON.stringify(reply) + '\n');
+            if (reply.status <= 1 && state.checkedInProcess) {
+                // After the reply, so the caller does not wait for it.
+                setImmediate(saveCodeCache);
+            }
         }
     } finally {
         state.clear();
