@@ -24,7 +24,6 @@ dependencies = [
     "nodejs-wheel-binaries>=20.13.1",
     "running-process>=4.10.20",
     "protobuf>=7.34.1",
-    "filelock>=3.16",
 ]
 [dependency-groups]
 dev = [

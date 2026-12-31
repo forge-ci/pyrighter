@@ -18,9 +18,9 @@ import commandLineArgs, { CommandLineOptions, OptionDefinition } from 'command-l
 import * as os from 'os';
 import isCI from 'is-ci';
 
-import { ChildProcess, fork, spawnSync } from 'child_process';
-import { AnalysisPool, InputJournal, PersistentAnalysis } from './analysisCache';
-import { serve } from './analysisDaemon';
+import { spawnSync } from 'child_process';
+import { PersistentAnalysis, Scheduler } from './analysisCache';
+import { replaceEnvironment, serve } from './analysisDaemon';
 import { AnalysisResults } from './analyzer/analysis';
 import { PackageTypeReport, TypeKnownStatus } from './analyzer/packageTypeReport';
 import { PackageTypeVerifier } from './analyzer/packageTypeVerifier';
@@ -34,6 +34,9 @@ import {
 } from './analyzer/typeStubGeneration';
 import { writeGeneratedTypeStubFiles } from './analyzer/typeStubOutput';
 import { maxSourceFileSize } from './analyzer/sourceFile';
+import { describeModules } from './checkLedger';
+import { saveCodeCache } from './codeCache';
+import { InputJournal } from './inputJournal';
 import { initializeDependencies } from './common/asyncInitialization';
 import { ChokidarFileWatcherProvider } from './common/chokidarFileWatcherProvider';
 import { CommandLineOptions as PyrightCommandLineOptions } from './common/commandLineOptions';
@@ -46,7 +49,6 @@ import { FullAccessHost } from './common/fullAccessHost';
 import { combinePaths, normalizePath } from './common/pathUtils';
 import { PythonVersion } from './common/pythonVersion';
 import { RealTempFile, createFromRealFileSystem } from './common/realFileSystem';
-import { ServiceKeys } from './common/serviceKeys';
 import { ServiceProvider } from './common/serviceProvider';
 import { createServiceProvider } from './common/serviceProviderExtensions';
 import { getStdin } from './common/streamUtils';
@@ -55,11 +57,19 @@ import { Uri } from './common/uri/uri';
 import { getFileSpec, tryStat } from './common/uri/uriUtils';
 import { watchSourceEdits } from './common/zccacheWatcher';
 import { PyrightFileSystem } from './pyrightFileSystem';
+import { configureSpareWorkers, countSpareWorkers } from './spareWorkers';
+import { workerSetup } from './workerPool';
 import { slogan, toolName } from './constants';
 import pyrighterVersion from './pyrighterVersion.json';
-import { isSmallProject, resolveThreadCount, shouldUseSingleThreaded } from './pyrighterThreads';
+import {
+    isSmallProject,
+    MIN_WORKER_COST_MS,
+    resolveThreadCount,
+    resolveWorkerCount,
+    shouldUseSingleThreaded,
+} from './pyrighterThreads';
 import version from './version.json';
-import * as core from '@actions/core';
+// The package index also loads an HTTP client, a third of the CLI's startup time.
 import * as command from '@actions/core/lib/command';
 import { convertDiagnostics } from 'pyright-to-gitlab-ci/src/converter';
 import path from 'path';
@@ -525,6 +535,7 @@ async function processArgs(persistent?: PersistentAnalysis): Promise<ExitStatus>
     if (persistent && journal) {
         const start = Date.now();
         options.languageServerSettings.enableAmbientAnalysis = false;
+        configureSpareWorkers(workerSetup(options, tempFile, /* warm */ true));
         service.setOptions(options);
         service.enumerateSourceFiles(0);
         if (output.errorWasLogged) {
@@ -534,25 +545,29 @@ async function processArgs(persistent?: PersistentAnalysis): Promise<ExitStatus>
         }
         const { threadCount, explicit } = resolveThreadCount(args, os.cpus().length);
         const files = service.backgroundAnalysisProgram.program.getSourceFileInfoList().filter((f) => f.isTracked);
-        const parallel =
-            !shouldUseSingleThreaded(files.length, threadCount, explicit) &&
-            (explicit || !isSmallProject(files, (file) => tryStat(service.fs, file.uri)?.size ?? Infinity));
-        const count = Math.min(threadCount, files.length);
-        if (parallel) {
-            output.info('Found ' + files.length + ' files to analyze');
-            output.info('Using ' + count + ' threads');
-        }
-        const pool = parallel
-            ? () =>
-                  createPool(
-                      options,
-                      service,
-                      count,
-                      files.map((f) => f.uri.toString()),
-                      journal
-                  )
-            : undefined;
-        return persistent.check(service, journal, real, tempFile, output, pool, (diagnostics, filesInProgram) => {
+        const scheduler: Scheduler = {
+            workers(selection) {
+                const total = selection?.missing.length ?? files.length;
+                // Spares have already started and loaded common modules, so even one file is faster there.
+                const spares = selection ? Math.min(countSpareWorkers(), threadCount, total) : 0;
+                const parallel =
+                    !shouldUseSingleThreaded(total, threadCount, explicit) &&
+                    (selection
+                        ? selection.estimate >= MIN_WORKER_COST_MS * 2
+                        : explicit ||
+                          !isSmallProject(files, (file) => tryStat(service.fs, file.uri)?.size ?? Infinity));
+                if (!parallel) {
+                    return spares;
+                }
+                const limit = Math.min(threadCount, total);
+                const count = selection ? Math.max(spares, resolveWorkerCount(selection.estimate, limit)) : limit;
+                output.info('Found ' + total + ' files to analyze');
+                output.info('Using ' + count + ' threads');
+                return count;
+            },
+            setup: (temp) => ({ options, temp, files: files.map((f) => f.uri.toString()) }),
+        };
+        return persistent.check(service, journal, real, tempFile, output, scheduler, (diagnostics, filesInProgram) => {
             const errors = outputResults(
                 args,
                 options,
@@ -786,232 +801,139 @@ async function runSingleThreaded(
     return await exitStatus.promise;
 }
 
-function createPool(
-    options: PyrightCommandLineOptions,
-    service: AnalyzerService,
-    workerCount: number,
-    trackedFiles: string[],
-    journal: InputJournal
-): AnalysisPool {
-    // Keep adjacent modules on the same worker. Steal small batches from
-    // busy workers as queues empty, then retain ownership across edits.
-    const queues = Array.from({ length: workerCount }, () => [] as number[]);
-    trackedFiles.forEach((_, i) => queues[Math.floor((i * workerCount) / trackedFiles.length)].push(i));
-    queues.forEach((q) => q.reverse());
-    const workers: ChildProcess[] = [];
-    const latest = new Map<string, FileDiagnostics>();
-    const close = () => workers.forEach((worker) => worker.kill());
-    const folder = service.serviceProvider.get(ServiceKeys.tempFile).tmpdir().getFilePath();
-    const setup = JSON.stringify({ action: 'setOptions', data: options, trackedFiles });
-    try {
-        for (let i = 0; i < workerCount; i++) {
-            const worker = fork(process.argv[1], ['worker', String(i), folder]);
-            workers.push(worker);
-            worker.on('error', () => worker.kill());
-            worker.send(setup);
-        }
-    } catch (error) {
-        close();
-        throw error;
-    }
-
-    function request(worker: ChildProcess, action: string, data: number[] | string[]) {
-        return new Promise<FileDiagnostics[]>((resolve, reject) => {
-            if (!worker.connected) {
-                reject(new Error('Analysis worker disconnected'));
-                return;
-            }
-            const cleanup = () => {
-                worker.off('exit', failed);
-                worker.off('error', failed);
-                worker.off('message', received);
-            };
-            const failed = () => {
-                cleanup();
-                reject(new Error('Analysis worker failed'));
-            };
-            const received = (message: unknown) => {
-                cleanup();
-                try {
-                    const result = JSON.parse(message as string);
-                    if (result.action !== 'analysisResults') {
-                        throw new Error('Invalid analysis worker response');
-                    }
-                    journal.merge(result.data.inputs);
-                    resolve(result.data.diagnostics.map(FileDiagnostics.fromJsonObj));
-                } catch (error) {
-                    reject(error);
-                }
-            };
-            worker.once('exit', failed);
-            worker.once('error', failed);
-            worker.once('message', received);
-            worker.send(JSON.stringify({ action, data }));
-        });
-    }
-
-    return {
-        close,
-        assertHealthy() {
-            if (workers.some((worker) => !worker.connected)) {
-                throw new Error('Analysis worker disconnected');
-            }
-        },
-        async analyze(edits) {
-            const batches = await Promise.all(
-                workers.map(async (worker, index) => {
-                    if (edits) {
-                        return request(
-                            worker,
-                            'refresh',
-                            edits.map((uri) => uri.toString())
-                        );
-                    }
-                    const diagnostics: FileDiagnostics[] = [];
-                    for (let i = 0; i < queues.length; i++) {
-                        const queue = queues[(index + i) % queues.length];
-                        while (queue.length) {
-                            const count = Math.min(16, Math.ceil(queue.length / workerCount));
-                            diagnostics.push(
-                                ...(await request(worker, 'analyzeFiles', queue.splice(-count).reverse()))
-                            );
-                        }
-                    }
-                    return diagnostics;
-                })
-            );
-            // On edits each worker sends only files whose diagnostics version
-            // changed. An empty diagnostic list clears the previous error.
-            for (const batch of batches) {
-                for (const file of batch) {
-                    latest.set(file.fileUri.key, file);
-                }
-            }
-            return Array.from(latest.values());
-        },
-    };
-}
+// Almost every module needs these. A worker that waits for the parent binds them early.
+const commonImports = [
+    'import argparse, collections.abc, contextlib, dataclasses, enum, functools, json, os, pathlib, re, subprocess, sys',
+    'import typing',
+    'def main(argv: typing.Sequence[str]) -> dict[str, list[str]]:',
+    '    files = [p.name for p in pathlib.Path(argv[0]).iterdir() if re.match(r"x", p.name)]',
+    '    done = subprocess.run(argv, check=False, capture_output=True, text=True, encoding="utf-8")',
+    '    return {os.fspath(argv[0]): files, "out": sorted(done.stdout.splitlines(), key=lambda s: len(s))}',
+    '',
+].join('\n');
 
 // This is the message loop for a worker process used for
 // multi-threaded analysis.
-function runWorkerMessageLoop(workerNum: number, tempFolderName: string) {
-    let serviceProvider: ServiceProvider | undefined;
+function runWorkerMessageLoop(workerNum: number) {
+    let serviceProvider: ServiceProvider;
     let service: AnalyzerService | undefined;
-    let fileSystem: PyrightFileSystem | undefined;
+    let fileSystem: PyrightFileSystem;
+    let journal: InputJournal;
 
     let trackedFiles: Uri[] = [];
+    let checked: Uri[] = [];
     const opened = new Set<string>();
     let version = 1;
-    const journal = new InputJournal();
     process.once('disconnect', () => process.exit(0));
 
-    const sendMessageToParent = (message: string, data: any) => {
-        process.send?.(JSON.stringify({ action: message, data: data }));
+    const reply = (data: unknown) => {
+        process.send?.(JSON.stringify({ action: 'analysisResults', data }));
+    };
+
+    // Check the file's length before attempting to read its full contents.
+    const read = (uri: Uri) => {
+        const size = fileSystem.statSync(uri).size;
+        if (size > maxSourceFileSize) {
+            console.error(
+                `File length of "${uri}" is ${size} ` +
+                    `which exceeds the maximum supported file size of ${maxSourceFileSize}`
+            );
+            throw new Error('File larger than max');
+        }
+        return fileSystem.readFileSync(uri, 'utf8');
+    };
+
+    const setOptions = (message: any) => {
+        service?.dispose();
+        opened.clear();
+        checked = [];
+        replaceEnvironment(message.env);
+        const options = Object.assign(new PyrightCommandLineOptions(process.cwd(), false), message.data);
+        const output = new StderrConsole(options.configSettings.verboseOutput ? LogLevel.Info : LogLevel.Error);
+        const tempFile = new RealTempFile(message.folder);
+        journal = new InputJournal();
+        fileSystem = new PyrightFileSystem(
+            journal.observe(createFromRealFileSystem(tempFile, output, new ChokidarFileWatcherProvider(output)))
+        );
+
+        serviceProvider = createServiceProvider(fileSystem, output, tempFile);
+        service = new AnalyzerService('<default>', serviceProvider, {
+            console: output,
+            hostFactory: () => new FullAccessHost(serviceProvider),
+            // Refresh service 2 seconds after the last library file change is detected.
+            libraryReanalysisTimeProvider: () => 2 * 1000,
+            shouldRunAnalysis: () => false,
+            skipScanningUserFiles: true,
+        });
+
+        // Workers receive one request at a time. The editor timer adds a delay
+        // to each file and can emit unrelated completion callbacks.
+        options.languageServerSettings.enableAmbientAnalysis = false;
+        options.languageServerSettings.checkOnlyOpenFiles = true;
+        service.setOptions(options);
+        if (message.warm) {
+            const uri = service.getConfigOptions().projectRoot.combinePaths('.pyrighter-warmup.py');
+            service.setFileOpened(uri, version, commonImports);
+            service.backgroundAnalysisProgram.program.analyzeFile(uri);
+        }
     };
 
     process.on('message', (message) => {
-        let messageObj: any;
-
-        try {
-            messageObj = JSON.parse(message as string);
-        } catch {
-            console.error(`Invalid message from parent: ${message}`);
+        const request = JSON.parse(message as string);
+        if (request.action === 'setOptions') {
+            setOptions(request);
             return;
         }
+        if (!service) {
+            throw new Error('Analysis worker is not configured');
+        }
+        const program = service.backgroundAnalysisProgram.program;
 
-        switch (messageObj.action) {
-            case 'setOptions': {
-                const options = new PyrightCommandLineOptions(process.cwd(), false);
-
-                Object.keys(messageObj.data).forEach((key) => {
-                    (options as any)[key] = messageObj.data[key];
-                });
-
-                let logLevel = LogLevel.Error;
-                if (options.configSettings.verboseOutput) {
-                    logLevel = LogLevel.Info;
-                }
-
-                const output = new StderrConsole(logLevel);
-                const tempFile = new RealTempFile(tempFolderName);
-                fileSystem = new PyrightFileSystem(
-                    journal.observe(createFromRealFileSystem(tempFile, output, new ChokidarFileWatcherProvider(output)))
-                );
-
-                serviceProvider = createServiceProvider(fileSystem, output, tempFile);
-                service = new AnalyzerService('<default>', serviceProvider, {
-                    console: output,
-                    hostFactory: () => new FullAccessHost(serviceProvider!),
-                    // Refresh service 2 seconds after the last library file change is detected.
-                    libraryReanalysisTimeProvider: () => 2 * 1000,
-                    shouldRunAnalysis: () => false,
-                    skipScanningUserFiles: true,
-                });
-
-                // Workers receive one request at a time. The editor timer adds a delay
-                // to each file and can emit unrelated completion callbacks.
-                options.languageServerSettings.enableAmbientAnalysis = false;
-                options.languageServerSettings.checkOnlyOpenFiles = true;
-                service.setOptions(options);
-                trackedFiles = (messageObj.trackedFiles as string[]).map((path) => Uri.parse(path, serviceProvider!));
+        switch (request.action) {
+            case 'track': {
+                trackedFiles = (request.files as string[]).map((path) => Uri.parse(path, serviceProvider));
                 service.backgroundAnalysisProgram.setTrackedFiles(trackedFiles);
                 break;
             }
 
-            case 'refresh': {
-                if (serviceProvider && fileSystem && service) {
-                    const edits = (messageObj.data as string[]).map((path) => Uri.parse(path, serviceProvider!));
-                    const program = service.backgroundAnalysisProgram.program;
-                    version++;
-                    for (const uri of edits) {
-                        if (opened.has(uri.key)) {
-                            if (fileSystem.statSync(uri).size > maxSourceFileSize) {
-                                throw new Error('File larger than max');
-                            }
-                            service.updateOpenFileContents(uri, version, fileSystem.readFileSync(uri, 'utf8'));
-                        }
+            case 'invalidate': {
+                const edits = (request.data as string[]).map((path) => Uri.parse(path, serviceProvider));
+                version++;
+                for (const uri of edits) {
+                    // This worker may have sat out the check of an earlier edit.
+                    journal.forget(uri.getFilePath());
+                    if (opened.has(uri.key)) {
+                        service.updateOpenFileContents(uri, version, read(uri));
                     }
-                    program.markFilesDirty(edits, true);
-                    program.analyze();
-                    sendMessageToParent('analysisResults', {
-                        inputs: journal.drain(),
-                        diagnostics: program
-                            .getDiagnostics(service.getConfigOptions(), true)
-                            .filter((file) => opened.has(file.fileUri.key))
-                            .map((file) => FileDiagnostics.toJsonObj(file)),
-                    });
                 }
+                program.markFilesDirty(edits, true);
                 break;
             }
 
             case 'analyzeFiles': {
-                if (serviceProvider && fileSystem && service) {
-                    const batch: FileDiagnostics[] = [];
-                    const program = service.backgroundAnalysisProgram.program;
-                    for (const index of messageObj.data as number[]) {
-                        const uri = trackedFiles[index];
-
-                        // Check the file's length before attempting to read its full contents.
-                        const fileStat = fileSystem.statSync(uri);
-                        if (fileStat.size > maxSourceFileSize) {
-                            console.error(
-                                `File length of "${uri}" is ${fileStat.size} ` +
-                                    `which exceeds the maximum supported file size of ${maxSourceFileSize}`
-                            );
-                            throw new Error('File larger than max');
-                        }
-
-                        const fileContents = fileSystem.readFileSync(uri, 'utf8');
-
+                const batch: FileDiagnostics[] = [];
+                for (const index of request.data as number[]) {
+                    const uri = trackedFiles[index];
+                    if (!opened.has(uri.key)) {
                         opened.add(uri.key);
-                        service.setFileOpened(uri, version, fileContents);
-                        program.analyzeFile(uri);
-                        batch.push(...program.getDiagnostics(service.getConfigOptions(), false, uri));
+                        service.setFileOpened(uri, version, read(uri));
                     }
-                    sendMessageToParent('analysisResults', {
-                        inputs: journal.drain(),
-                        diagnostics: batch.map((file) => FileDiagnostics.toJsonObj(file)),
-                    });
+                    checked.push(uri);
+                    program.analyzeFile(uri);
+                    batch.push(...program.getDiagnostics(service.getConfigOptions(), false, uri));
+                }
+                reply({ inputs: journal.drain(), diagnostics: batch.map((file) => FileDiagnostics.toJsonObj(file)) });
+                break;
+            }
+
+            case 'inspect': {
+                reply({
+                    modules: describeModules(program, checked),
+                    costs: checked.map((uri) => [uri.getFilePath(), program.getSourceFile(uri)?.getCheckTime() ?? 0]),
+                });
+                checked = [];
+                if (workerNum === 0) {
+                    setImmediate(saveCodeCache);
                 }
                 break;
             }
@@ -1551,7 +1473,7 @@ const reportDiagnosticsAsGithubActionsCommands = (
 ): DiagnosticResult => {
     const report = reportDiagnosticsAsJsonWithoutLogging(fileDiagnostics, minSeverityLevel, filesInProgram, timeInSec);
     for (const diagnostic of convertDiagnosticsForCiOutput(report.generalDiagnostics)) {
-        core.info(diagnosticToString(diagnostic, /* forCommand */ false));
+        process.stdout.write(diagnosticToString(diagnostic, /* forCommand */ false) + os.EOL);
 
         if (!isDiagnosticIncluded(diagnostic.severity, minSeverityLevel)) {
             continue;
@@ -1580,7 +1502,8 @@ const reportDiagnosticsAsGithubActionsCommands = (
 
     const result = pyrightJsonResultsToDiagnosticResult(report);
     if (result.errorCount !== 0) {
-        core.setFailed(pluralize(result.errorCount, 'error', 'errors'));
+        process.exitCode = ExitStatus.ErrorsReported;
+        command.issueCommand('error', {}, pluralize(result.errorCount, 'error', 'errors'));
     }
     printDiagnosticSummary(result);
     return result;
@@ -1657,7 +1580,7 @@ export async function main() {
     // Is this a worker process for multi-threaded analysis?
     if (process.send && process.argv[2] === 'worker') {
         const workerNumber = parseInt(process.argv[3]);
-        runWorkerMessageLoop(workerNumber, process.argv[4]);
+        runWorkerMessageLoop(workerNumber);
         return;
     }
 

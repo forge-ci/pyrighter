@@ -1,403 +1,271 @@
-// CLI-only input journal. Replaying negative lookups and directory listings is
-// essential: a new module can change resolution without changing an old file.
-import { createHash, randomUUID } from 'crypto';
-import * as fs from 'fs';
-import * as path from 'path';
-
+// Persistent CLI analysis: a live program for consecutive edits, backed by a ledger of per-file verdicts
+// that survives the process.
 import { AnalyzerService } from './analyzer/service';
+import { CheckLedger, contextDigest, describeModules, LedgerStore, Plan, Subject } from './checkLedger';
 import { StandardConsole } from './common/console';
 import { FileDiagnostics } from './common/diagnosticSink';
-import { FileSystem, Stats } from './common/fileSystem';
+import { FileSystem } from './common/fileSystem';
 import { RealTempFile } from './common/realFileSystem';
 import { Uri } from './common/uri/uri';
+import { changes, digest, InputJournal } from './inputJournal';
+import { WARM_WORKER_BACKLOG_MS } from './pyrighterThreads';
+import { takeSpareWorkers } from './spareWorkers';
+import { CheckReport, PoolSetup, WorkerPool } from './workerPool';
 
-export function digest(value: string | Buffer) {
-    return createHash('sha256').update(value).digest('hex');
-}
-
-type Operation =
-    | 'readFileSync'
-    | 'existsSync'
-    | 'statSync'
-    | 'readdirEntriesSync'
-    | 'readdirSync'
-    | 'realpathSync'
-    | 'realCasePath';
-type Input = [Operation, string, string];
-const operations = new Set<Operation>([
-    'readFileSync',
-    'existsSync',
-    'statSync',
-    'readdirEntriesSync',
-    'readdirSync',
-    'realpathSync',
-    'realCasePath',
-]);
-
-function kind(stat: Pick<Stats, 'isFile' | 'isDirectory' | 'isSymbolicLink'>) {
-    return stat.isFile() ? 'file' : stat.isDirectory() ? 'directory' : stat.isSymbolicLink() ? 'link' : 'special';
-}
-
-function fingerprint(op: Operation, value: unknown): string {
-    switch (op) {
-        case 'readFileSync':
-            return digest(value as string | Buffer);
-        case 'statSync':
-            return kind(value as Stats);
-        case 'existsSync':
-            return String(value);
-        case 'realpathSync':
-        case 'realCasePath':
-            return (value as Uri).key;
-        case 'readdirSync':
-            return digest(JSON.stringify(value));
-        case 'readdirEntriesSync':
-            return digest(JSON.stringify((value as fs.Dirent[]).map((d) => [d.name, kind(d)])));
-    }
-}
-
-function failure(error: unknown) {
-    return (error as NodeJS.ErrnoException)?.code === 'ENOENT' || (error as NodeJS.ErrnoException)?.code === 'ENOTDIR'
-        ? 'absent'
-        : undefined;
-}
-
-export class InputJournal {
-    private readonly _inputs = new Map<string, Input>();
-    valid = true;
-
-    // Record below Pyright's virtual mappings to observe the actual backing
-    // files. Hash the bytes returned to the analyzer, not a later re-read.
-    observe(real: FileSystem): FileSystem {
-        return new Proxy(real, {
-            get: (target, key) => {
-                const op = key as Operation;
-                const method = Reflect.get(target, key);
-                if (!operations.has(op)) {
-                    if (['readFile', 'readFileText', 'createReadStream', 'writeFileSync'].includes(String(key))) {
-                        return (...args: unknown[]) => {
-                            this.valid = false;
-                            return Reflect.apply(method, target, args);
-                        };
-                    }
-                    return method;
-                }
-                return (uri: Uri, ...args: unknown[]) => {
-                    const file = uri.getFilePath();
-                    if (
-                        !file ||
-                        !path.isAbsolute(file) ||
-                        /\.(zip|egg|jar)[\\/]/i.test(file) ||
-                        (/\.(zip|egg|jar)$/i.test(file) && fs.existsSync(file))
-                    ) {
-                        this.valid = false;
-                    }
-                    let result: unknown;
-                    try {
-                        result = Reflect.apply(method, target, [uri, ...args]);
-                    } catch (error) {
-                        const missing = failure(error);
-                        if (missing) {
-                            this._record(op, file, missing);
-                        } else {
-                            this.valid = false;
-                        }
-                        throw error;
-                    }
-                    this._record(op, file, fingerprint(op, result));
-                    return result;
-                };
-            },
-        });
-    }
-
-    drain() {
-        const entries = this.snapshot();
-        this._inputs.clear();
-        return this.valid ? entries : undefined;
-    }
-
-    merge(inputs: Input[] | undefined) {
-        if (!inputs) {
-            this.valid = false;
-            return;
-        }
-        for (const entry of inputs) {
-            this._record(...entry);
-        }
-    }
-
-    snapshot(): Input[] {
-        return Array.from(this._inputs.values());
-    }
-
-    // Discovery has already read some of these inputs this request. Reuse
-    // those fingerprints across the live program and all disk candidates.
-    replay(op: Operation, file: string, real: FileSystem, temp: RealTempFile) {
-        const previous = this._inputs.get(op + ':' + file);
-        if (previous) {
-            return previous[2];
-        }
-        const uri = Uri.file(file, temp);
-        let current: string | undefined;
-        try {
-            current = fingerprint(op, real[op](uri));
-        } catch (error) {
-            current = failure(error);
-        }
-        if (current !== undefined) {
-            this._record(op, file, current);
-        }
-        return current;
-    }
-
-    // An edit will be read again during analysis. Never promote a pre-edit
-    // digest to the new snapshot.
-    hasRead(file: string) {
-        return this._inputs.has('readFileSync:' + file);
-    }
-
-    forget(file: string) {
-        this._inputs.delete('readFileSync:' + file);
-    }
-
-    private _record(op: Operation, file: string, hash: string) {
-        const key = op + ':' + file;
-        const prior = this._inputs.get(key);
-        if (prior && prior[2] !== hash) {
-            this.valid = false;
-        }
-        this._inputs.set(key, [op, file, hash]);
-    }
-}
-
-function changes(inputs: Input[], checked: InputJournal, real: FileSystem, temp: RealTempFile): Uri[] | undefined {
-    const edits: Uri[] = [];
-    for (const [op, file, previous] of inputs) {
-        if (!operations.has(op) || !path.isAbsolute(file)) {
-            return undefined;
-        }
-        const current = checked.replay(op, file, real, temp);
-        if (current === undefined) {
-            return undefined;
-        }
-        if (current !== previous) {
-            if (op !== 'readFileSync' || previous === 'absent' || current === 'absent' || !file.endsWith('.py')) {
-                return undefined;
-            }
-            edits.push(Uri.file(file, temp));
-        }
-    }
-    return edits;
-}
-
-interface Snapshot {
-    inputs: Input[];
-    diagnostics: unknown[];
-}
-
-const maxBytes = 16 * 1024 * 1024;
-
-class DiagnosticStore {
-    constructor(private _directory: string) {}
-
-    get(key: string, checked: InputJournal, real: FileSystem, temp: RealTempFile) {
-        try {
-            for (const name of this._entries()
-                .filter((n) => n.startsWith(key + '-'))
-                .slice(0, 4)) {
-                const file = path.join(this._directory, name);
-                const stat = fs.lstatSync(file);
-                if (!stat.isFile() || stat.size > maxBytes) {
-                    continue;
-                }
-                const bytes = fs.readFileSync(file);
-                if (name !== key + '-' + digest(bytes) + '.json') {
-                    continue;
-                }
-                const snapshot: Snapshot = JSON.parse(bytes.toString());
-                if (snapshot.inputs.length && changes(snapshot.inputs, checked, real, temp)?.length === 0) {
-                    return snapshot.diagnostics.map(FileDiagnostics.fromJsonObj);
-                }
-            }
-        } catch {
-            // Concurrent eviction, malformed data, and unavailable storage are misses.
-        }
-        return undefined;
-    }
-
-    put(key: string, inputs: Input[], diagnostics: readonly FileDiagnostics[]) {
-        const temporary = path.join(this._directory, randomUUID() + '.tmp');
-        try {
-            const data = JSON.stringify({ inputs, diagnostics: diagnostics.map(FileDiagnostics.toJsonObj) });
-            if (Buffer.byteLength(data) > maxBytes) {
-                return;
-            }
-            fs.writeFileSync(temporary, data, { flag: 'wx', mode: 0o600 });
-            fs.renameSync(temporary, path.join(this._directory, key + '-' + digest(data) + '.json'));
-            let total = 0;
-            let matching = 0;
-            for (const name of this._entries()) {
-                const file = path.join(this._directory, name);
-                if (
-                    (name.startsWith(key + '-') && ++matching > 4) ||
-                    (total += fs.statSync(file).size) > 128 * 1024 * 1024
-                ) {
-                    fs.unlinkSync(file);
-                }
-            }
-        } catch {
-            // Cache failures must not affect the result of a check.
-            try {
-                fs.unlinkSync(temporary);
-            } catch {
-                /* Nothing to clean up. */
-            }
-        }
-    }
-
-    private _entries() {
-        return fs
-            .readdirSync(this._directory)
-            .filter((n) => /^[a-f0-9]{64}-[a-f0-9]{64}\.json$/.test(n))
-            .map((name) => ({ name, time: fs.statSync(path.join(this._directory, name)).mtimeMs }))
-            .sort((a, b) => b.time - a.time)
-            .map((e) => e.name);
-    }
-}
-
-export interface AnalysisPool {
-    assertHealthy(): void;
-    analyze(edits?: Uri[]): Promise<FileDiagnostics[]>;
-    close(): void;
+/** How one request schedules its work. */
+export interface Scheduler {
+    /** Workers to use for the whole project or for a selection, or 0 to stay in this process. */
+    workers(selection: Plan | undefined): number;
+    /** Workers use the temporary directory for as long as they keep this configuration. */
+    setup(temp: RealTempFile): PoolSetup;
 }
 
 interface LiveAnalysis {
-    pool?: AnalysisPool;
     key: string;
     service: AnalyzerService;
     journal: InputJournal;
     temp: RealTempFile;
-    diagnostics: readonly FileDiagnostics[];
     output: StandardConsole;
+    // Edits that the program in this process has not seen, because workers handled them.
+    pending: Uri[];
+    // Edits that the worker pool has not seen. Undefined if it has another configuration.
+    pooled?: Uri[];
+}
+
+// Settings arrive from several config sources and the command line. Hash the resolved result, so editing an
+// unrelated section of pyproject.toml keeps every verdict.
+function describeConfig(service: AnalyzerService) {
+    return JSON.stringify(service.getConfigOptions(), (_, value) => {
+        if (Uri.is(value)) {
+            return value.key;
+        }
+        if (value instanceof RegExp) {
+            return String(value);
+        }
+        return value instanceof Map || value instanceof Set ? Array.from(value) : value;
+    });
 }
 
 export class PersistentAnalysis {
     private _live?: LiveAnalysis;
-    private readonly _store: DiagnosticStore;
+    private _pool?: WorkerPool;
+    private _ledger?: { key: string; ledger: CheckLedger };
+    private _unsaved?: () => void;
     mode = 'cold';
+    // This process has run the checker, so its bytecode is worth keeping.
+    checkedInProcess = false;
 
-    constructor(directory: string, private _identity: string) {
-        this._store = new DiagnosticStore(directory);
-    }
+    constructor(private readonly _directory: string, private readonly _analyzer: string) {}
 
     clear() {
-        this._live?.pool?.close();
-        this._live?.service.dispose();
-        this._live?.temp.dispose();
-        this._live = undefined;
+        this._pool?.close();
+        this._pool = undefined;
+        this._disposeLive();
+    }
+
+    /** Stores new verdicts. The caller need not wait for it, because a lost ledger only costs time. */
+    save() {
+        this._unsaved?.();
+        this._unsaved = undefined;
+    }
+
+    /** Reduces an idle analyzer to a few warm workers. */
+    trim(workers: number) {
+        this._pool?.trim(workers);
     }
 
     // Recreate configuration, interpreter discovery and source enumeration on
-    // every request. Only retain the expensive bound program and diagnostics.
+    // every request. Only retain expensive programs.
     async check(
         service: AnalyzerService,
         journal: InputJournal,
         real: FileSystem,
         temp: RealTempFile,
         output: StandardConsole,
-        createPool: (() => AnalysisPool) | undefined,
+        scheduler: Scheduler,
         report: (diagnostics: readonly FileDiagnostics[], count: number) => number
     ): Promise<number> {
         const program = service.backgroundAnalysisProgram.program;
-        const files = program
-            .getSourceFileInfoList()
-            .filter((f) => f.isTracked)
-            .map((f) => f.uri.key);
+        const config = service.getConfigOptions();
+        const tracked = program.getSourceFileInfoList().filter((f) => f.isTracked);
+        const subjects = tracked.map((f) => ({
+            file: f.uri.getFilePath(),
+            context: contextDigest(program.getBaselinedErrors(f.uri)),
+        }));
         const searchPaths = service.getImportResolver().getPythonSearchPaths();
         const key = digest(
             JSON.stringify([
-                this._identity,
-                !!createPool,
-                files,
-                service.getConfigOptions().defaultPythonVersion,
+                tracked.map((f) => f.uri.key),
+                config.defaultPythonVersion,
                 searchPaths.map((p) => p.key),
                 journal.snapshot(),
             ])
         );
+        // Surface lost workers even if discovery would otherwise discard the
+        // old program and hide a crash behind an unrelated structural change.
+        this._pool?.assertHealthy();
+
         // Replay into a separate journal so a cache miss cannot add obsolete
         // paths from an older snapshot to the new program.
         const checked = new InputJournal();
         checked.merge(journal.snapshot());
-        const live = this._live;
-        // Surface lost workers even if discovery would otherwise discard the
-        // old program and hide a crash behind an unrelated structural change.
-        live?.pool?.assertHealthy();
+        const retained = this._live;
         let edits =
-            live?.key === key && journal.valid && live.journal.valid
-                ? changes(live.journal.snapshot(), checked, real, temp)
+            retained?.key === key && journal.valid && retained.journal.valid
+                ? changes(retained.journal.snapshot(), checked, real, temp)
                 : undefined;
-        if (
-            live &&
-            edits?.some((uri) => !live.service.backgroundAnalysisProgram.program.getSourceFileInfo(uri)?.isTracked)
-        ) {
+        if (edits?.some((uri) => !program.getSourceFileInfo(uri)?.isTracked)) {
             edits = undefined;
         }
+
+        const store = new LedgerStore(this._directory, config.projectRoot.getFilePath());
+        const { key: ledgerKey, ledger } = this._openLedger(store, service, searchPaths);
+        const plan = journal.valid ? ledger.plan(subjects, checked, real, temp) : undefined;
+
         let diagnostics: readonly FileDiagnostics[];
-        if (live && edits) {
-            diagnostics = live.diagnostics;
-            this.mode = 'memory';
-            if (edits.length) {
-                this.mode = 'incremental';
-                edits.forEach((uri) => live.journal.forget(uri.getFilePath()));
-                if (live.pool) {
-                    diagnostics = await live.pool.analyze(edits);
-                } else {
-                    const retained = live.service.backgroundAnalysisProgram.program;
-                    // The journal already compared content hashes for these paths.
-                    retained.markFilesDirty(edits, true);
-                    retained.analyze();
-                    diagnostics = retained.getDiagnostics(live.service.getConfigOptions(), false);
-                }
-                if (edits.some((uri) => !live.journal.hasRead(uri.getFilePath()))) {
-                    live.journal.valid = false;
-                }
-                live.diagnostics = diagnostics;
-            }
+        let active: LiveAnalysis | undefined;
+        if (plan && !plan.missing.length) {
+            // Edits stay unseen by the retained programs until something needs checking.
+            this.mode = edits && !edits.length ? 'memory' : 'disk';
+            diagnostics = plan.reused;
         } else {
-            this.clear();
-            const saved = journal.valid ? this._store.get(key, checked, real, temp) : undefined;
-            if (saved) {
-                this.mode = 'disk';
-                diagnostics = saved;
+            const selection = plan?.reused.length ? plan : undefined;
+            if (retained && edits) {
+                active = retained;
+                edits.forEach((uri) => retained.journal.forget(uri.getFilePath()));
+                retained.pending.push(...edits);
+                retained.pooled?.push(...edits);
+                this.mode = 'incremental';
             } else {
-                this.mode = 'cold';
-                const pool = createPool?.();
-                this._live = { key, service, journal, temp, diagnostics: [], output, pool };
-                if (pool) {
-                    diagnostics = await pool.analyze();
-                } else {
-                    program.analyze();
-                    diagnostics = program.getDiagnostics(service.getConfigOptions(), false);
-                }
-                this._live.diagnostics = diagnostics;
+                this._disposeLive();
+                active = this._live = { key, service, journal, temp, output, pending: [] };
+                this.mode = !selection ? 'cold' : this._pool ? 'incremental' : 'partial';
+            }
+            const selected = selection?.missing ?? subjects;
+            const result = await this._run(active, selected, subjects, selection, scheduler);
+            diagnostics = [...(selection?.reused ?? []), ...result.diagnostics];
+            const { journal: inputs } = active;
+            if (edits?.some((uri) => !inputs.hasRead(uri.getFilePath()))) {
+                // Nothing read an edited file again, so its current hash is unknown.
+                inputs.valid = false;
+            }
+            if (journal.valid && inputs.valid) {
+                const byFile = new Map(result.diagnostics.map((d) => [d.fileUri.getFilePath(), d]));
+                ledger.record(
+                    selected.map((subject) => ({
+                        ...subject,
+                        cost: result.costs.get(subject.file) ?? 0,
+                        diagnostics: byFile.get(subject.file),
+                    })),
+                    result.modules,
+                    inputs.snapshot()
+                );
+            }
+            // The retained analyzer still logs to its original console.
+            if (active.output.errorWasLogged) {
+                output.errorWasLogged = true;
             }
         }
-        // The retained analyzer still logs to its original console.
-        if (this._live?.output.errorWasLogged) {
-            output.errorWasLogged = true;
-        }
-        const status = report(diagnostics, files.length);
-        const active = this._live;
-        if (status > 1 || !journal.valid || !active?.journal.valid) {
+        const status = report(diagnostics, tracked.length);
+        if (status > 1 || !journal.valid || (active && !active.journal.valid)) {
             this.clear();
-        } else if (this.mode === 'cold' || this.mode === 'incremental') {
-            this._store.put(key, active.journal.snapshot(), diagnostics);
+            this._ledger = undefined;
+        } else if (ledger.isDirty) {
+            this._unsaved = () => store.save(ledgerKey, ledger);
         }
-        if (active?.service !== service) {
+        if (this._live?.service !== service) {
             service.dispose();
             temp.dispose();
         }
         return status;
+    }
+
+    private async _run(
+        active: LiveAnalysis,
+        selected: readonly Subject[],
+        subjects: readonly Subject[],
+        selection: Plan | undefined,
+        scheduler: Scheduler
+    ): Promise<CheckReport> {
+        let count = scheduler.workers(selection);
+        if (selection && this._pool) {
+            // Warm workers beat this process even for one file, and new workers unless there is a long backlog.
+            const { size } = this._pool;
+            count = selection.estimate > WARM_WORKER_BACKLOG_MS * size ? Math.max(size, count, 1) : size;
+        }
+        if (count) {
+            if (!this._pool) {
+                this._pool = new WorkerPool(scheduler.setup(active.temp), count);
+            } else {
+                if (!active.pooled) {
+                    this._pool.configure(scheduler.setup(active.temp));
+                } else if (active.pooled.length) {
+                    this._pool.invalidate(active.pooled);
+                }
+                this._pool.grow(count);
+            }
+            active.pooled = [];
+            const indexes = new Map(subjects.map((subject, i) => [subject.file, i]));
+            return this._pool.check(
+                selected.map((subject) => indexes.get(subject.file)!),
+                !!selection,
+                active.journal
+            );
+        }
+
+        takeSpareWorkers(0);
+        this.checkedInProcess = true;
+        const program = active.service.backgroundAnalysisProgram.program;
+        // The journal already compared content hashes for these paths.
+        program.markFilesDirty(active.pending, true);
+        active.pending = [];
+        const uris = selected.map((subject) => Uri.file(subject.file, active.temp));
+        const result: CheckReport = { diagnostics: [], modules: [], costs: new Map() };
+        for (const uri of uris) {
+            program.analyzeFile(uri);
+            result.diagnostics.push(...program.getDiagnostics(active.service.getConfigOptions(), false, uri));
+            result.costs.set(uri.getFilePath(), program.getSourceFile(uri)?.getCheckTime() ?? 0);
+        }
+        result.modules = describeModules(program, uris);
+        return result;
+    }
+
+    private _openLedger(store: LedgerStore, service: AnalyzerService, searchPaths: Uri[]) {
+        const config = service.getConfigOptions();
+        const key = digest(
+            store.portable(
+                JSON.stringify([
+                    this._analyzer,
+                    // Messages are localized.
+                    ['LC_ALL', 'LC_MESSAGES', 'LANG', 'LANGUAGE'].map((name) => process.env[name]),
+                    describeConfig(service),
+                    searchPaths.map((p) => p.key),
+                ])
+            )
+        );
+        if (this._ledger?.key !== key) {
+            const baseline = service.backgroundAnalysisProgram.program.getBaselineUri();
+            const roots = [
+                config.projectRoot,
+                config.stubPath,
+                config.typeshedPath,
+                ...(config.defaultExtraPaths ?? []),
+                ...config.executionEnvironments.flatMap((env) => [env.root, ...env.extraPaths]),
+                ...searchPaths,
+            ];
+            const ledger = new CheckLedger(
+                roots.flatMap((uri) => (uri ? [uri.getFilePath()] : [])),
+                (file) => file === baseline.getFilePath() || /[\\/](pyproject\.toml|pyrightconfig\.json)$/.test(file)
+            );
+            store.load(key, ledger);
+            this._ledger = { key, ledger };
+        }
+        return this._ledger;
+    }
+
+    private _disposeLive() {
+        this._live?.service.dispose();
+        this._live?.temp.dispose();
+        this._live = undefined;
     }
 }

@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from subprocess import CompletedProcess, run
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
@@ -31,7 +31,7 @@ class Workspace:
     def check(self, mode: str, code: int) -> bytes:
         result = self.cli("--outputjson", ".")
         assert result.returncode == code, result.stdout + result.stderr
-        assert f" {mode}\n".encode() in result.stderr, result.stderr
+        assert result.stderr.split()[-1] == mode.encode(), result.stderr
         return result.stdout
 
     def stop(self) -> None:
@@ -75,8 +75,9 @@ def test_live_edit_restart_and_cache_damage(project: Workspace):
     _ = source.write_text("value: int = 1\n", encoding="utf-8")
     _ = project.check("disk", 0)
     project.stop()
-    entries = list(project.cache.glob("*.json"))
-    assert len(entries) == 3
+    entries = list(project.cache.glob("*.ledger"))
+    # The second one belongs to `--threads 1`, or both runs share the only one.
+    assert entries
     for entry in entries:
         assert b"secret-source" not in entry.read_bytes()
         _ = entry.write_text("{}", encoding="utf-8")
@@ -89,14 +90,14 @@ def test_membership_config_and_stub_changes(project: Workspace):
     _ = project.check("cold", 0)
     added = nested / "new.py"
     _ = added.write_text("bad: str = 1\n", encoding="utf-8")
-    assert b"new.py" in project.check("cold", 1)
+    assert b"new.py" in project.check("partial", 1)
     _ = added.rename(nested / "old.txt")
-    _ = project.check("cold", 0)
+    _ = project.check("disk", 0)
     stub = project.root / "values.pyi"
     _ = stub.write_text("value: str\n", encoding="utf-8")
-    assert b"consumer.py" in project.check("cold", 1)
+    assert b"consumer.py" in project.check("partial", 1)
     _ = stub.write_text("value: int\n", encoding="utf-8")
-    _ = project.check("cold", 0)
+    _ = project.check("partial", 0)
     config = project.root / "pyrightconfig.json"
     _ = config.write_text("{bad:", encoding="utf-8")
     assert project.cli("--outputjson", ".").returncode == 3
@@ -128,11 +129,11 @@ def test_external_dependencies_and_missing_import(project: Workspace):
     assert b"reportMissingImports" in project.check("cold", 1)
     dependency = lib / "provider.py"
     _ = dependency.write_text("value = 123\n", encoding="utf-8")
-    _ = project.check("cold", 0)
+    _ = project.check("partial", 0)
     before = dependency.stat()
     _ = dependency.write_text('value = "a"\n', encoding="utf-8")
     os.utime(dependency, ns=(before.st_atime_ns, before.st_mtime_ns))
-    assert b"reportAssignmentType" in project.check("cold", 1)
+    assert b"reportAssignmentType" in project.check("partial", 1)
 
 
 def test_baseline_updates(project: Workspace):
@@ -141,7 +142,7 @@ def test_baseline_updates(project: Workspace):
     write = project.cli("--writebaseline", ".")
     assert write.returncode == 1, write.stderr
     assert b"pyrighter daemon" in write.stderr
-    _ = project.check("cold", 0)
+    _ = project.check("partial", 0)
     _ = project.check("memory", 0)
     baseline = project.root / ".pyrighter" / "baseline.json"
     _ = baseline.write_text("invalid", encoding="utf-8")
@@ -195,11 +196,73 @@ def test_worker_deltas_keep_unrelated_errors(project: Workspace):
     assert project.cli(*args).stdout.count(b"reportAssignmentType") == 2
     _ = path.write_text("value: int = 1\n", encoding="utf-8")
     last = project.cli(*args)
-    assert b" incremental" in last.stderr
+    # The ledger still has the verdicts from before the edit.
+    assert b" disk" in last.stderr
     assert (
         json.loads(first.stdout)["generalDiagnostics"]
         == json.loads(last.stdout)["generalDiagnostics"]
     )
+
+
+def test_reuse_matches_fresh_analysis(project: Workspace, monkeypatch: pytest.MonkeyPatch):
+    """Compare edits that move diagnostics between files with checks that have an empty cache."""
+    root = project.root
+    (root / "pkg").mkdir()
+    steps: list[dict[str, str | None]] = [
+        {
+            "pkg/__init__.py": "",
+            "pkg/base.py": "A = 1\n",
+            "user.py": "from pkg.base import A\nb: str = A\n",
+        },
+        {"pkg/base.py": 'A = "a"\n'},
+        {"late.py": "from later import value\nc: str = value\n"},
+        {"later.py": "value = 1\n"},
+        {"later.pyi": "value: str\n"},
+        {"later.pyi": None},
+        {"pkg/star.py": "S = 1\n", "all.py": "from pkg.star import *\nd: str = S\n"},
+        {"pkg/star.py": "from pkg.base import *\n"},
+        {"pkg/base.py": 'S = ""\nA = 1\n'},
+        {
+            "pkg/__init__.py": "from .base import A as star\n",
+            "sub.py": "from pkg import star\nstar.S\n",
+        },
+        {"pkg/star.py": None},
+        {"pkg/base.py": 'A = "a"\n'},
+    ]
+
+    def diagnostics(*args: str) -> tuple[int, list[str]]:
+        result = project.cli(*args, "--outputjson", ".")
+        return result.returncode, sorted(
+            json.dumps(item, sort_keys=True)
+            for item in cast("list[object]", json.loads(result.stdout)["generalDiagnostics"])
+        )
+
+    for number, step in enumerate(steps):
+        for name, text in step.items():
+            if text is None:
+                (root / name).unlink()
+            else:
+                _ = (root / name).write_text(text, encoding="utf-8")
+        if number % 3 == 2:
+            project.stop()
+        reused = [diagnostics(), diagnostics("--threads", "2")]
+        with monkeypatch.context() as patch:
+            empty = project.cache.parent / f"fresh-{number}"
+            empty.mkdir()
+            patch.setenv("XDG_CACHE_HOME", str(empty))
+            fresh = diagnostics()
+            project.stop()
+        assert reused == [fresh, fresh], step
+
+
+def test_environments_share_an_analyzer(project: Workspace, monkeypatch: pytest.MonkeyPatch):
+    first = project.cli(".").stderr.split()
+    monkeypatch.setenv("UNRELATED", "1")
+    second = project.cli(".").stderr.split()
+    assert first[2] == second[2]
+    assert second[3] == b"memory"
+    monkeypatch.setenv("CI", "" if os.environ.get("CI") else "true")
+    assert project.cli(".").stderr.split()[2] != first[2]
 
 
 def test_stdin_uses_daemon(project: Workspace):

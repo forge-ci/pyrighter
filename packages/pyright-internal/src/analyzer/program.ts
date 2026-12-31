@@ -777,6 +777,15 @@ export class Program {
         return this.getBoundSourceFileInfo(uri)?.sourceFile;
     }
 
+    // Baselined errors are part of a file's result but not of its import closure.
+    getBaselinedErrors(fileUri: Uri) {
+        return this._baselineHandler.getBaselinedErrorsForFile(fileUri);
+    }
+
+    getBaselineUri() {
+        return this._baselineHandler.fileUri;
+    }
+
     getSourceFileInfoList(): readonly SourceFileInfo[] {
         return this._sourceFileList;
     }

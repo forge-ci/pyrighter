@@ -48,6 +48,7 @@ import { Checker } from './checker';
 import { CircularDependency } from './circularDependency';
 import * as CommentUtils from './commentUtils';
 import { ImportResolver } from './importResolver';
+import { collectImportNames } from './importNames';
 import { ImportResult } from './importResult';
 import { isWorkflowDslModule } from './pyrighterChecker';
 import { Scope } from './scope';
@@ -212,6 +213,10 @@ class WriteableData {
 
     // Information about implicit and explicit imports from this file.
     imports: ImportResult[] | undefined;
+
+    // Names whose creation or removal can change how those imports resolve.
+    // Set by parsing. Unlike the parse results, it survives a cache purge.
+    importNames: string[] | undefined;
     builtinsImport: ImportResult | undefined;
     importInfo: ImportInfoRecord[] = [];
     // True if the file appears to have been deleted.
@@ -464,6 +469,11 @@ export class SourceFile {
         return this._writableData.imports || [];
     }
 
+    // Undefined if the current contents were never parsed.
+    getImportNames(): readonly string[] | undefined {
+        return this._writableData.importNames;
+    }
+
     getBuiltinsImport(): ImportResult | undefined {
         return this._writableData.builtinsImport;
     }
@@ -562,6 +572,7 @@ export class SourceFile {
 
     markDirty(): void {
         this._writableData.fileContentsVersion++;
+        this._writableData.importNames = undefined;
         this._writableData.semanticVersion++;
         this._writableData.noCircularDependencyConfirmed = false;
         this._writableData.isCheckingNeeded = true;
@@ -860,6 +871,10 @@ export class SourceFile {
                     );
 
                     this._writableData.imports = importResult.imports;
+                    this._writableData.importNames = collectImportNames(
+                        parseFileResults.parserOutput.importedModules,
+                        importResult.imports
+                    );
                     this._writableData.builtinsImport = importResult.builtinsImportResult;
                     this._writableData.importInfo = importResult.importInfo;
 

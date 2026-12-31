@@ -212,7 +212,7 @@ export class BaselineHandler {
             moduleUri = moduleUri.withFragment(cell.toString());
         }
         diagnostics.sort(compareDiagnostics);
-        const baselinedErrorsForFile = this._getBaselinedErrorsForFile(moduleUri);
+        const baselinedErrorsForFile = this.getBaselinedErrorsForFile(moduleUri);
         if (!baselinedErrorsForFile) {
             return diagnostics;
         }
@@ -263,6 +263,19 @@ export class BaselineHandler {
         return result;
     };
 
+    getBaselinedErrorsForFile = (file: Uri): BaselinedDiagnostic[] => {
+        const relativePath = this._formatUriForBaseline(file);
+        let result;
+        // if this is undefined it means the file isn't in the workspace
+        if (relativePath) {
+            const files = this.getContents()?.files;
+            if (files && typeof files === 'object') {
+                result = files[relativePath.toString()];
+            }
+        }
+        return Array.isArray(result) ? result : [];
+    };
+
     private _getContents = (): BaselineData | undefined => {
         let baselineFileContents: string | undefined;
         try {
@@ -303,19 +316,6 @@ export class BaselineHandler {
             return `${relativePath}#${fragment}`;
         }
         return relativePath;
-    };
-
-    private _getBaselinedErrorsForFile = (file: Uri): BaselinedDiagnostic[] => {
-        const relativePath = this._formatUriForBaseline(file);
-        let result;
-        // if this is undefined it means the file isn't in the workspace
-        if (relativePath) {
-            const files = this.getContents()?.files;
-            if (files && typeof files === 'object') {
-                result = files[relativePath.toString()];
-            }
-        }
-        return Array.isArray(result) ? result : [];
     };
 
     private _filteredDiagnosticsToBaselineFormat = (filesWithDiagnostics: readonly FileDiagnostics[]): BaselineData => {
