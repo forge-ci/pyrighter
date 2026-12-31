@@ -20,8 +20,12 @@ import { InputJournal } from '../inputJournal';
 import { MIN_WORKER_COST_MS, resolveWorkerCount } from '../pyrighterThreads';
 
 class Fixture {
-    readonly root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ledger-')));
     readonly temp = new RealTempFile();
+    // The analyzer takes every path from a Uri, which normalizes Windows drive letters.
+    readonly root = Uri.file(
+        fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ledger-'))),
+        this.temp
+    ).getFilePath();
     readonly real = createFromRealFileSystem(this.temp);
     readonly cache = path.join(this.root, '.cache');
 
