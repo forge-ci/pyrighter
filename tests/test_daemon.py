@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from subprocess import CompletedProcess, run
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
@@ -232,8 +232,10 @@ def test_reuse_matches_fresh_analysis(project: Workspace, monkeypatch: pytest.Mo
 
     def diagnostics(*args: str) -> tuple[int, list[str]]:
         result = project.cli(*args, "--outputjson", ".")
-        found: list[object] = json.loads(result.stdout)["generalDiagnostics"]
-        return result.returncode, sorted(json.dumps(item, sort_keys=True) for item in found)
+        return result.returncode, sorted(
+            json.dumps(item, sort_keys=True)
+            for item in cast("list[object]", json.loads(result.stdout)["generalDiagnostics"])
+        )
 
     for number, step in enumerate(steps):
         for name, text in step.items():
