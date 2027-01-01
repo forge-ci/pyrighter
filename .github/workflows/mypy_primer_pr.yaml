@@ -31,6 +31,8 @@ on:
       - 'packages/pyright-internal/typeshed-fallback/**'
       - '.github/workflows/mypy_primer_*.yaml'
       - 'mypy_primer/**'
+      # pyrighter: tests are not checker sources
+      - '!packages/pyright-internal/src/tests/**'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
@@ -72,6 +74,8 @@ jobs:
         env:
           shard_index: ${{ matrix.shard-index }}
           GG_HIDE_DOWNLOAD_PROGRESS: 1
+          # pyrighter: forge runners' package mirror drops requests, and uv gives up after 3 retries
+          UV_HTTP_RETRIES: 10
         run: |
           cd pyright_to_test
           echo "new commit"
