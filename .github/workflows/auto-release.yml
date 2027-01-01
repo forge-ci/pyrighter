@@ -18,8 +18,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # pyrighter: decides what this run does. `publish`: main has a version that PyPI does not. `full`: also do the
-  # Windows work (release, nightly or manual run); ordinary pushes stay on Linux.
+  # pyrighter: decides what this run does. `publish`: main has a version that PyPI does not. `full`: build the product
+  # (release, nightly or manual run); an ordinary push stops after this job.
   plan:
     runs-on: ${{ vars.FORGE_POOL_LABELS != '' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-latest' }}
     outputs:
@@ -54,6 +54,8 @@ jobs:
     uses: $/.github/workflows/validation.yml
 
   generate-docstubs-linux:
+    needs: plan
+    if: needs.plan.outputs.full == 'true'
     runs-on: ${{ vars.FORGE_POOL_LABELS != '' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -96,12 +98,12 @@ jobs:
     # Marketplace, Open VSX and GitHub-release publishing were removed so this fork can never publish under
     # basedpyright's names (see PYRIGHTER_PATCHES.md).
     needs: [plan, platform-tests, generate-docstubs-linux, generate-docstubs-windows]
-    # a skipped need is accepted only where the plan skipped it
+    # a skipped platform test is accepted only where the plan publishes nothing
     if: >-
       ${{ !cancelled()
       && needs.plan.result == 'success'
       && needs.generate-docstubs-linux.result == 'success'
-      && needs.generate-docstubs-windows.result == (needs.plan.outputs.full == 'true' && 'success' || 'skipped')
+      && needs.generate-docstubs-windows.result == 'success'
       && needs.platform-tests.result == (needs.plan.outputs.publish == 'true' && 'success' || 'skipped') }}
     runs-on: ${{ vars.FORGE_POOL_LABELS != '' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-latest' }}
     environment: pypi
@@ -118,7 +120,7 @@ jobs:
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
         name: download docstubs
         with:
-          name: ${{ needs.plan.outputs.full == 'true' && 'docstubs' || 'docstubs-linux' }}
+          name: docstubs
           path: docstubs
 
       - run: ./gg.cmd uv sync --config-setting regenerate_docstubs=false
@@ -132,8 +134,7 @@ jobs:
       # ideally this should be run with the rest of the pytest tests in the validation workflow,
       # but they depend on the docstubs generated in the previous job
       - name: validate docstubs
-        # the Windows-only docstub test needs the Windows docstubs, which only full runs generate
-        run: uv run pnpm run test-python -m needs_all_docstubs ${{ needs.plan.outputs.full != 'true' && '--deselect tests/test_generate_docstubs.py::test_windows_only_docstring' || '' }}
+        run: uv run pnpm run test-python -m needs_all_docstubs
 
       - id: current-version
         run: echo "PYRIGHTER_VERSION=$(uv run python -c 'from build.py_old.version import get_pyrighter;print(get_pyrighter())')" >> "$GITHUB_OUTPUT"
