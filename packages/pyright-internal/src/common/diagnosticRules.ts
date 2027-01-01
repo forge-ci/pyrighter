@@ -147,4 +147,8 @@ export enum DiagnosticRule {
     reportSpaceJoinCliArgs = 'reportSpaceJoinCliArgs',
     reportTestImportlibReload = 'reportTestImportlibReload',
     reportFileTooLong = 'reportFileTooLong',
+    reportPlatformSpecificMember = 'reportPlatformSpecificMember',
+    reportModuleAttributeReassignment = 'reportModuleAttributeReassignment',
+    reportUninitializedAugmentedAttribute = 'reportUninitializedAugmentedAttribute',
+    reportReadOnlyOverride = 'reportReadOnlyOverride',
 }

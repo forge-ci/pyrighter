@@ -458,6 +458,10 @@ export interface DiagnosticRuleSet {
     reportSpaceJoinCliArgs: DiagnosticLevel;
     reportTestImportlibReload: DiagnosticLevel;
     reportFileTooLong: DiagnosticLevel;
+    reportPlatformSpecificMember: DiagnosticLevel;
+    reportModuleAttributeReassignment: DiagnosticLevel;
+    reportUninitializedAugmentedAttribute: DiagnosticLevel;
+    reportReadOnlyOverride: DiagnosticLevel;
     allowedUntypedLibraries: string[];
 }
 
@@ -512,6 +516,10 @@ export const pyrighterAntiHazardRules: readonly DiagnosticRule[] = [
     DiagnosticRule.reportSpaceJoinCliArgs,
     DiagnosticRule.reportTestImportlibReload,
     DiagnosticRule.reportFileTooLong,
+    DiagnosticRule.reportPlatformSpecificMember,
+    DiagnosticRule.reportModuleAttributeReassignment,
+    DiagnosticRule.reportUninitializedAugmentedAttribute,
+    DiagnosticRule.reportReadOnlyOverride,
 ];
 
 export function cloneDiagnosticRuleSet(diagSettings: DiagnosticRuleSet): DiagnosticRuleSet {
@@ -668,6 +676,10 @@ export function getDiagLevelDiagnosticRules() {
         DiagnosticRule.reportSpaceJoinCliArgs,
         DiagnosticRule.reportTestImportlibReload,
         DiagnosticRule.reportFileTooLong,
+        DiagnosticRule.reportPlatformSpecificMember,
+        DiagnosticRule.reportModuleAttributeReassignment,
+        DiagnosticRule.reportUninitializedAugmentedAttribute,
+        DiagnosticRule.reportReadOnlyOverride,
     ];
 }
 
@@ -830,6 +842,10 @@ export function getOffDiagnosticRuleSet(): DiagnosticRuleSet {
         reportSpaceJoinCliArgs: 'none',
         reportTestImportlibReload: 'none',
         reportFileTooLong: 'none',
+        reportPlatformSpecificMember: 'none',
+        reportModuleAttributeReassignment: 'none',
+        reportUninitializedAugmentedAttribute: 'none',
+        reportReadOnlyOverride: 'none',
         allowedUntypedLibraries: [],
     };
 
@@ -973,6 +989,10 @@ export function getBasicDiagnosticRuleSet(): DiagnosticRuleSet {
         reportSpaceJoinCliArgs: 'none',
         reportTestImportlibReload: 'none',
         reportFileTooLong: 'none',
+        reportPlatformSpecificMember: 'none',
+        reportModuleAttributeReassignment: 'none',
+        reportUninitializedAugmentedAttribute: 'none',
+        reportReadOnlyOverride: 'none',
         reportEmptyAbstractUsage: 'none',
         allowedUntypedLibraries: [],
     };
@@ -1117,6 +1137,10 @@ export function getStandardDiagnosticRuleSet(): DiagnosticRuleSet {
         reportSpaceJoinCliArgs: 'none',
         reportTestImportlibReload: 'none',
         reportFileTooLong: 'none',
+        reportPlatformSpecificMember: 'none',
+        reportModuleAttributeReassignment: 'none',
+        reportUninitializedAugmentedAttribute: 'none',
+        reportReadOnlyOverride: 'none',
         reportEmptyAbstractUsage: 'none',
         allowedUntypedLibraries: [],
     };
@@ -1260,6 +1284,10 @@ export const getRecommendedDiagnosticRuleSet = (): DiagnosticRuleSet => ({
     reportSpaceJoinCliArgs: 'none',
     reportTestImportlibReload: 'none',
     reportFileTooLong: 'none',
+    reportPlatformSpecificMember: 'none',
+    reportModuleAttributeReassignment: 'none',
+    reportUninitializedAugmentedAttribute: 'none',
+    reportReadOnlyOverride: 'none',
     reportEmptyAbstractUsage: 'warning',
     allowedUntypedLibraries: [],
 });
@@ -1400,6 +1428,10 @@ export const getAllDiagnosticRuleSet = (): DiagnosticRuleSet => ({
     reportSpaceJoinCliArgs: 'none',
     reportTestImportlibReload: 'none',
     reportFileTooLong: 'none',
+    reportPlatformSpecificMember: 'none',
+    reportModuleAttributeReassignment: 'none',
+    reportUninitializedAugmentedAttribute: 'none',
+    reportReadOnlyOverride: 'none',
     reportEmptyAbstractUsage: 'error',
     allowedUntypedLibraries: [],
 });
@@ -1541,6 +1573,10 @@ export function getStrictDiagnosticRuleSet(): DiagnosticRuleSet {
         reportSpaceJoinCliArgs: 'none',
         reportTestImportlibReload: 'none',
         reportFileTooLong: 'none',
+        reportPlatformSpecificMember: 'none',
+        reportModuleAttributeReassignment: 'none',
+        reportUninitializedAugmentedAttribute: 'none',
+        reportReadOnlyOverride: 'none',
         reportEmptyAbstractUsage: 'none',
         allowedUntypedLibraries: [],
     };
@@ -1589,6 +1625,10 @@ export const getPyrighterDiagnosticRuleSet = (): DiagnosticRuleSet => ({
     reportSpaceJoinCliArgs: 'error',
     reportTestImportlibReload: 'error',
     reportFileTooLong: 'error',
+    reportPlatformSpecificMember: 'error',
+    reportModuleAttributeReassignment: 'error',
+    reportUninitializedAugmentedAttribute: 'error',
+    reportReadOnlyOverride: 'error',
 });
 
 export const allTypeCheckingModes = ['off', 'basic', 'standard', 'strict', 'recommended', 'all', 'pyrighter'] as const;

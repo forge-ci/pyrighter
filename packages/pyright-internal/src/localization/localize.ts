@@ -393,6 +393,20 @@ export namespace Localizer {
         export const reportTestImportlibReload = () => getRawString('Diagnostic.reportTestImportlibReload');
         export const reportFileTooLong = () =>
             new ParameterizedString<{ lines: number; limit: number }>(getRawString('Diagnostic.reportFileTooLong'));
+        export const reportPlatformSpecificMember = () =>
+            new ParameterizedString<{ name: string; platform: string }>(
+                getRawString('Diagnostic.reportPlatformSpecificMember')
+            );
+        export const reportModuleAttributeReassignment = () =>
+            new ParameterizedString<{ module: string; name: string; kind: string }>(
+                getRawString('Diagnostic.reportModuleAttributeReassignment')
+            );
+        export const reportUninitializedAugmentedAttribute = () =>
+            new ParameterizedString<{ name: string; type: string }>(
+                getRawString('Diagnostic.reportUninitializedAugmentedAttribute')
+            );
+        export const reportReadOnlyOverride = () =>
+            new ParameterizedString<{ name: string; base: string }>(getRawString('Diagnostic.reportReadOnlyOverride'));
         export const codeTooComplexToAnalyze = () => getRawString('Diagnostic.codeTooComplexToAnalyze');
         export const collectionAliasInstantiation = () =>
             new ParameterizedString<{ type: string; alias: string }>(
