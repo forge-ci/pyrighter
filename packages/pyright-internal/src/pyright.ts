@@ -57,7 +57,8 @@ import { Uri } from './common/uri/uri';
 import { getFileSpec, tryStat } from './common/uri/uriUtils';
 import { watchSourceEdits } from './common/zccacheWatcher';
 import { PyrightFileSystem } from './pyrightFileSystem';
-import { configureSpareWorkers, countSpareWorkers } from './spareWorkers';
+import { configureSpareWorkers, countSpareWorkers, takeSpareWorkers } from './spareWorkers';
+import { confirmInterpreter, FirstFile, getStartHints, HintedHost, InterpreterAnswers } from './startHints';
 import { workerSetup } from './workerPool';
 import { slogan, toolName } from './constants';
 import pyrighterVersion from './pyrighterVersion.json';
@@ -512,10 +513,11 @@ async function processArgs(persistent?: PersistentAnalysis): Promise<ExitStatus>
     const watch = args.watch !== undefined;
     options.languageServerSettings.watchForSourceChanges = watch;
     options.languageServerSettings.watchForConfigChanges = watch;
+    const interpreter: InterpreterAnswers = {};
 
     const service = new AnalyzerService('<default>', serviceProvider, {
         console: output,
-        hostFactory: () => new FullAccessHost(serviceProvider),
+        hostFactory: () => new HintedHost(serviceProvider, interpreter),
         // Refresh service 2 seconds after the last library file change is detected.
         libraryReanalysisTimeProvider: () => 2 * 1000,
         skipScanningUserFiles: !!args.createstub,
@@ -535,8 +537,12 @@ async function processArgs(persistent?: PersistentAnalysis): Promise<ExitStatus>
     if (persistent && journal) {
         const start = Date.now();
         options.languageServerSettings.enableAmbientAnalysis = false;
-        configureSpareWorkers(workerSetup(options, tempFile, /* warm */ true));
+        configureSpareWorkers((first) => workerSetup(options, tempFile, { first }), getStartHints()?.first ?? []);
         service.setOptions(options);
+        if (getStartHints()?.first.length && !confirmInterpreter(interpreter)) {
+            // The spares use search paths of another environment.
+            takeSpareWorkers(0);
+        }
         service.enumerateSourceFiles(0);
         if (output.errorWasLogged) {
             service.dispose();
@@ -567,7 +573,7 @@ async function processArgs(persistent?: PersistentAnalysis): Promise<ExitStatus>
             },
             setup: (temp) => ({ options, temp, files: files.map((f) => f.uri.toString()) }),
         };
-        return persistent.check(service, journal, real, tempFile, output, scheduler, (diagnostics, filesInProgram) => {
+        const report = (diagnostics: readonly FileDiagnostics[], filesInProgram: number) => {
             const errors = outputResults(
                 args,
                 options,
@@ -583,7 +589,8 @@ async function processArgs(persistent?: PersistentAnalysis): Promise<ExitStatus>
                 return ExitStatus.ConfigFileParseError;
             }
             return errors ? ExitStatus.ErrorsReported : ExitStatus.NoErrors;
-        });
+        };
+        return persistent.check(service, journal, real, tempFile, output, scheduler, interpreter, report);
     }
 
     return runSingleThreaded(args, options, service, minSeverityLevel, output);
@@ -821,6 +828,10 @@ function runWorkerMessageLoop(workerNum: number) {
     let journal: InputJournal;
 
     let trackedFiles: Uri[] = [];
+    // The project according to the parent. Registering hundreds of files takes time, so a worker that started on
+    // the only file it has to check does not do it.
+    let untracked: string[] | undefined;
+    let first: Uri | undefined;
     let checked: Uri[] = [];
     const opened = new Set<string>();
     let version = 1;
@@ -843,10 +854,54 @@ function runWorkerMessageLoop(workerNum: number) {
         return fileSystem.readFileSync(uri, 'utf8');
     };
 
+    const open = (uri: Uri) => {
+        if (!opened.has(uri.key)) {
+            opened.add(uri.key);
+            service!.setFileOpened(uri, version, read(uri));
+        }
+    };
+
+    // Checks a file before the parent has listed the project.
+    const startOn = ({ file, imports }: FirstFile) => {
+        const uri = Uri.file(file, serviceProvider);
+        // Pyright treats a module that it finds through a search path differently if it belongs to the project.
+        service!.backgroundAnalysisProgram.setTrackedFiles([
+            uri,
+            ...imports.map((path) => Uri.file(path, serviceProvider)),
+        ]);
+        try {
+            open(uri);
+        } catch {
+            // It was deleted or replaced in the meantime. The parent will notice.
+            return;
+        }
+        service!.backgroundAnalysisProgram.program.analyzeFile(uri);
+        first = uri;
+    };
+
+    // Whether the modules loaded so far have the role they would have had with the whole project registered.
+    const hasExpectedFiles = (files: readonly string[]) => {
+        const expected = new Set(files);
+        return service!.backgroundAnalysisProgram.program
+            .getSourceFileInfoList()
+            .every((info) => info.isTracked === expected.has(info.uri.toString()));
+    };
+
+    const trackAll = () => {
+        if (untracked) {
+            trackedFiles = untracked.map((path) => Uri.parse(path, serviceProvider));
+            untracked = undefined;
+            service!.backgroundAnalysisProgram.setTrackedFiles(trackedFiles);
+        }
+    };
+
+    let started: any;
     const setOptions = (message: any) => {
+        started = message.first && message;
         service?.dispose();
         opened.clear();
         checked = [];
+        first = undefined;
         replaceEnvironment(message.env);
         const options = Object.assign(new PyrightCommandLineOptions(process.cwd(), false), message.data);
         const output = new StderrConsole(options.configSettings.verboseOutput ? LogLevel.Info : LogLevel.Error);
@@ -859,7 +914,7 @@ function runWorkerMessageLoop(workerNum: number) {
         serviceProvider = createServiceProvider(fileSystem, output, tempFile);
         service = new AnalyzerService('<default>', serviceProvider, {
             console: output,
-            hostFactory: () => new FullAccessHost(serviceProvider),
+            hostFactory: () => new HintedHost(serviceProvider, {}, message.interpreter),
             // Refresh service 2 seconds after the last library file change is detected.
             libraryReanalysisTimeProvider: () => 2 * 1000,
             shouldRunAnalysis: () => false,
@@ -871,7 +926,9 @@ function runWorkerMessageLoop(workerNum: number) {
         options.languageServerSettings.enableAmbientAnalysis = false;
         options.languageServerSettings.checkOnlyOpenFiles = true;
         service.setOptions(options);
-        if (message.warm) {
+        if (message.first) {
+            startOn(message.first);
+        } else if (message.warm) {
             const uri = service.getConfigOptions().projectRoot.combinePaths('.pyrighter-warmup.py');
             service.setFileOpened(uri, version, commonImports);
             service.backgroundAnalysisProgram.program.analyzeFile(uri);
@@ -891,13 +948,19 @@ function runWorkerMessageLoop(workerNum: number) {
 
         switch (request.action) {
             case 'track': {
-                trackedFiles = (request.files as string[]).map((path) => Uri.parse(path, serviceProvider));
-                service.backgroundAnalysisProgram.setTrackedFiles(trackedFiles);
+                if (started && !(first && hasExpectedFiles(request.files))) {
+                    setOptions({ ...started, first: undefined, warm: false });
+                }
+                untracked = request.files as string[];
+                if (!first) {
+                    trackAll();
+                }
                 break;
             }
 
             case 'invalidate': {
                 const edits = (request.data as string[]).map((path) => Uri.parse(path, serviceProvider));
+                trackAll();
                 version++;
                 for (const uri of edits) {
                     // This worker may have sat out the check of an earlier edit.
@@ -913,11 +976,11 @@ function runWorkerMessageLoop(workerNum: number) {
             case 'analyzeFiles': {
                 const batch: FileDiagnostics[] = [];
                 for (const index of request.data as number[]) {
-                    const uri = trackedFiles[index];
-                    if (!opened.has(uri.key)) {
-                        opened.add(uri.key);
-                        service.setFileOpened(uri, version, read(uri));
+                    if (untracked && untracked[index] !== first?.toString()) {
+                        trackAll();
                     }
+                    const uri = untracked ? first! : trackedFiles[index];
+                    open(uri);
                     checked.push(uri);
                     program.analyzeFile(uri);
                     batch.push(...program.getDiagnostics(service.getConfigOptions(), false, uri));

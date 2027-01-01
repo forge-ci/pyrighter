@@ -23,6 +23,7 @@ import { FileDiagnostics } from './common/diagnosticSink';
 import { FileSystem } from './common/fileSystem';
 import { RealTempFile } from './common/realFileSystem';
 import { Uri } from './common/uri/uri';
+import { OutlineEntry } from './startHints';
 import { digest, exportKnownFile, importKnownFile, Input, InputJournal, isRelevantEntry } from './inputJournal';
 
 const maxEntryBytes = 32 * 1024 * 1024;
@@ -250,6 +251,22 @@ export class CheckLedger {
         }
     }
 
+    /** Summarizes the latest verdicts of these files for the next process. */
+    outline(files: readonly string[]): OutlineEntry[] {
+        const indexes = new Map(files.map((file, i) => [file, i]));
+        const modules = this._versions.map((version) => indexes.get(version.file));
+        return files.map((file, self) => {
+            const latest = this._verdicts.get(file)?.[0];
+            const imports = new Set<number>();
+            modules.forEach((module, i) => {
+                if (module !== undefined && module !== self && (latest?.closure[i >> 3] ?? 0) & (1 << (i & 7))) {
+                    imports.add(module);
+                }
+            });
+            return [file, latest?.cost ?? 0, Array.from(imports)];
+        });
+    }
+
     serialize(): string {
         this._dirty = false;
         // Drop module versions that no remaining verdict uses.
@@ -438,8 +455,10 @@ export class LedgerStore {
     private _evict() {
         let total = 0;
         fs.readdirSync(this._directory)
-            // Includes bytecode of other analyzer builds and the JSON snapshots of earlier releases.
-            .filter((name) => /^([a-f0-9]{64}(\.ledger|-[a-f0-9]{64}\.json)|code-.*\.(bin|tmp))$/.test(name))
+            // Includes start hints, bytecode of other analyzer builds and the JSON snapshots of earlier releases.
+            .filter((name) =>
+                /^([a-f0-9]{64}(\.ledger|-[a-f0-9]{64}\.json)|code-.*\.(bin|tmp)|start-.*\.(hints|tmp))$/.test(name)
+            )
             .map((name) => ({
                 file: path.join(this._directory, name),
                 stat: fs.statSync(path.join(this._directory, name)),

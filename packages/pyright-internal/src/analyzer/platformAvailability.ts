@@ -37,18 +37,9 @@ export function getHostPlatform(platform: NodeJS.Platform = process.platform): P
 }
 
 export class PlatformAvailability {
-    private readonly _environment: ExecutionEnvironment;
+    private readonly _environments = new Map<ExecutionEnvironment, ExecutionEnvironment>();
 
-    constructor(
-        private readonly _evaluator: TypeEvaluator,
-        environment: ExecutionEnvironment,
-        readonly platform: PythonPlatform,
-        private readonly _definedConstants: Map<string, boolean | string>
-    ) {
-        this._environment = Object.assign(Object.create(ExecutionEnvironment.prototype), environment, {
-            pythonPlatform: platform,
-        });
-    }
+    constructor(private readonly _evaluator: TypeEvaluator, readonly platform: PythonPlatform) {}
 
     /** Whether a platform test around `node`, or one that ends its block early, rules out the platform. */
     isExcluded(node: ParseNode): boolean {
@@ -149,6 +140,21 @@ export class PlatformAvailability {
         }
     }
 
+    /**
+     * Takes the environment of the file that contains a test. A file that several execution environments
+     * import was bound for the Python version of one of them, and has no declarations for the others.
+     */
+    private _onPlatform(environment: ExecutionEnvironment): ExecutionEnvironment {
+        let result = this._environments.get(environment);
+        if (!result) {
+            result = Object.assign(Object.create(ExecutionEnvironment.prototype), environment, {
+                pythonPlatform: this.platform,
+            }) as ExecutionEnvironment;
+            this._environments.set(environment, result);
+        }
+        return result;
+    }
+
     private _evaluate(test: ExpressionNode, depth = 0): boolean | undefined {
         if (test.nodeType === ParseNodeType.UnaryOperation && test.d.operator === OperatorType.Not) {
             const value = this._evaluate(test.d.expr, depth);
@@ -183,10 +189,11 @@ export class PlatformAvailability {
                 return this._evaluate(source, depth + 1);
             }
         }
+        const fileInfo = this._evaluator.getAnalyzerNodeInfoReader().getFileInfo(test)!;
         return evaluateStaticBoolLikeExpression(
             test,
-            this._environment,
-            this._definedConstants,
+            this._onPlatform(fileInfo.executionEnvironment),
+            fileInfo.definedConstants,
             /* typingImportAliases */ undefined,
             ['sys']
         );

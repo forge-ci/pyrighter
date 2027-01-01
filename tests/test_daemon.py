@@ -255,6 +255,72 @@ def test_reuse_matches_fresh_analysis(project: Workspace, monkeypatch: pytest.Mo
         assert reused == [fresh, fresh], step
 
 
+def test_early_workers_match_fresh_analysis(project: Workspace, monkeypatch: pytest.MonkeyPatch):
+    """A new process checks edited files before it has planned. Wrong guesses change nothing."""
+    root = project.root
+    library = root / "library"
+    library.mkdir()
+    # These project files are found through a search path, like an editable install.
+    monkeypatch.setenv("PYTHONPATH", str(library))
+    untyped = "def parse(text, strict=False):\n    return [text] if strict else text\n"
+    steps: list[dict[str, str | None]] = [
+        {
+            "library/first.py": untyped,
+            "library/second.py": untyped,
+            "user.py": "from first import parse\na: int = parse(1)\n",
+            "other.py": "from values import value\nb: str = value\n",
+        },
+        # The previous process did not know this import.
+        {"user.py": "from second import parse\na: int = parse('x', True)\n"},
+        # Library errors are not reported, so the worker must know that this is a project file.
+        {
+            "library/third.py": "broken: str = 1\n",
+            "user.py": "from third import broken\nbroken.x\n",
+        },
+        {"library/second.py": untyped.replace("[text]", "{text: 1}")},
+        # Two edits, one of them with importers.
+        {"values.py": 'value: str = "a"\n', "user.py": "from values import value\nvalue.x\n"},
+        # The hinted file or its import is gone.
+        {"user.py": None, "consumer.py": "from values import value\nc: int = value\n"},
+        {"values.py": None, "consumer.py": "import second\nsecond.missing\n"},
+        {"library/second.py": None, "pyrightconfig.json": '{"exclude": ["library"]}'},
+        {"consumer.py": "import first\nfirst.missing\nd: int = first.parse('x', True)\n"},
+    ]
+
+    def check() -> tuple[int, object]:
+        result = project.cli("--outputjson", ".")
+        project.stop()
+        report = json.loads(result.stdout)
+        found = sorted(json.dumps(item, sort_keys=True) for item in report["generalDiagnostics"])
+        return result.returncode, (report["summary"]["filesAnalyzed"], found)
+
+    for number, step in enumerate(steps):
+        for name, text in step.items():
+            if text is None:
+                (root / name).unlink()
+            else:
+                _ = (root / name).write_text(text, encoding="utf-8")
+        early = check()
+        with monkeypatch.context() as patch:
+            empty = project.cache.parent / f"fresh-{number}"
+            empty.mkdir()
+            patch.setenv("XDG_CACHE_HOME", str(empty))
+            fresh = check()
+        assert early == fresh, step
+
+
+@pytest.mark.parametrize("damage", ["", "{}", '{"files": [["x.py", 0, 0, 1, [7]]], "folders": []}'])
+def test_damaged_start_hints_only_cost_time(project: Workspace, damage: str):
+    _ = project.check("cold", 0)
+    project.stop()
+    for hints in project.cache.glob("start-*.hints"):
+        _ = hints.write_text(damage, encoding="utf-8")
+    _ = (project.root / "values.py").write_text('value: str = "a"\n', encoding="utf-8")
+    result = project.cli("--outputjson", ".")
+    assert result.returncode == 1, result.stderr
+    assert result.stdout.count(b"reportAssignmentType") == 1
+
+
 def test_environments_share_an_analyzer(project: Workspace, monkeypatch: pytest.MonkeyPatch):
     first = project.cli(".").stderr.split()
     monkeypatch.setenv("UNRELATED", "1")

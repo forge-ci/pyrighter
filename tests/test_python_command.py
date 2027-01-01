@@ -29,6 +29,21 @@ def test_help_documents_default_threads():
     assert b"default: auto, up to 8" in result.stdout
 
 
+def test_python_version_is_not_a_platform(tmp_path: Path):
+    """Two Python versions share a stub, which only has the declarations of one of them."""
+    config = {
+        "pythonVersion": "3.10",
+        "executionEnvironments": [{"root": "new", "pythonVersion": "3.15"}],
+    }
+    _ = (tmp_path / "pyrightconfig.json").write_text(json.dumps(config), encoding="utf-8")
+    (tmp_path / "new").mkdir()
+    for name in ("old.py", "new/new.py"):
+        _ = (tmp_path / name).write_text("import json\n\njson.loads\n", encoding="utf-8")
+    result = run(["pyrighter", "--outputjson", "."], cwd=tmp_path, check=False, capture_output=True)
+    assert b'"filesAnalyzed": 2' in result.stdout, result.stderr
+    assert b"reportPlatformSpecificMember" not in result.stdout
+
+
 def test_adaptive_parallel_and_single_thread_override(tmp_path: Path):
     for index in range(5):
         _ = (tmp_path / f"mod_{index}.py").write_text(
