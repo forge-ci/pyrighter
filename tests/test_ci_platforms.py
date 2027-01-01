@@ -1,4 +1,4 @@
-"""pyrighter: macOS and Windows runners stay off PRs and ordinary pushes, and releases wait for them."""
+"""pyrighter: macOS and Windows runners stay off PRs and pushes, and releases wait for them."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ class Workflow(TypedDict):
 def workflow(name: str) -> Workflow:
     text = Path(".github/workflows", name).read_text(encoding="utf-8")
     # `BaseLoader` keeps the `on` key a string
-    return cast("Workflow", load(text, Loader=BaseLoader))  # noqa: S506
+    return cast("Workflow", load(text, Loader=BaseLoader))
 
 
 def test_pull_requests_test_on_linux_only():
