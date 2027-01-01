@@ -3,15 +3,15 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import NotRequired, TypedDict, cast
+from typing import TypedDict, cast
 
 from yaml import BaseLoader, load
 
 
-class Job(TypedDict):
-    needs: NotRequired[str | list[str]]
-    uses: NotRequired[str]
-    strategy: NotRequired[dict[str, dict[str, str]]]
+class Job(TypedDict, total=False):
+    needs: str | list[str]
+    uses: str
+    strategy: dict[str, dict[str, str]]
 
 
 class Workflow(TypedDict):
