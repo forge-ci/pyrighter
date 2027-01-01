@@ -10,12 +10,49 @@ env:
 on:
   push:
   workflow_dispatch:
+  schedule:
+    - cron: '53 9 * * *'
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'schedule' && 'nightly-' || '' }}${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  # pyrighter: decides what this run does. `publish`: main has a version that PyPI does not. `full`: also do the
+  # Windows work (release, nightly or manual run); ordinary pushes stay on Linux.
+  plan:
+    runs-on: ${{ vars.FORGE_POOL_LABELS != '' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-latest' }}
+    outputs:
+      publish: ${{ steps.plan.outputs.publish }}
+      full: ${{ steps.plan.outputs.full }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - id: plan
+        shell: bash
+        run: |
+          set -euo pipefail
+          publish=false
+          if [[ "${GITHUB_REF}" == refs/heads/main && "${GITHUB_EVENT_NAME}" != schedule ]]; then
+            version="$(tr -d '"[:space:]' < packages/pyright-internal/src/pyrighterVersion.json)"
+            status="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' "https://pypi.org/pypi/pyrighter/${version}/json")"
+            case "${status}" in
+              200) ;;
+              404) publish=true ;;
+              *) echo "::error::PyPI answered ${status} for pyrighter ${version}"; exit 1 ;;
+            esac
+          fi
+          full="${publish}"
+          [[ "${GITHUB_EVENT_NAME}" == push ]] || full=true
+          printf 'publish=%s\nfull=%s\n' "${publish}" "${full}" | tee -a "${GITHUB_OUTPUT}"
+
+  # pyrighter: nothing is published unless the test suite passed on macOS, Windows and Linux for this commit
+  platform-tests:
+    needs: plan
+    if: needs.plan.outputs.publish == 'true'
+    uses: $/.github/workflows/validation.yml
+
   generate-docstubs-linux:
     runs-on: ${{ vars.FORGE_POOL_LABELS != '' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-latest' }}
     steps:
@@ -34,7 +71,8 @@ jobs:
     # pyrighter: chain Linux -> Windows directly instead of blocking releases on
     # GitHub's capacity-starved macos-latest arm64 pool (Linux covers all POSIX
     # docstubs verified by `test_generate_docstubs.py::needs_all_docstubs`).
-    needs: generate-docstubs-linux
+    needs: [plan, generate-docstubs-linux]
+    if: needs.plan.outputs.full == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -57,7 +95,14 @@ jobs:
     # pyrighter: this job only builds and publishes the `pyrighter` PyPI wheel. upstream's npm, VS Code
     # Marketplace, Open VSX and GitHub-release publishing were removed so this fork can never publish under
     # basedpyright's names (see PYRIGHTER_PATCHES.md).
-    needs: generate-docstubs-windows
+    needs: [plan, platform-tests, generate-docstubs-linux, generate-docstubs-windows]
+    # a skipped need is accepted only where the plan skipped it
+    if: >-
+      ${{ !cancelled()
+      && needs.plan.result == 'success'
+      && needs.generate-docstubs-linux.result == 'success'
+      && needs.generate-docstubs-windows.result == (needs.plan.outputs.full == 'true' && 'success' || 'skipped')
+      && needs.platform-tests.result == (needs.plan.outputs.publish == 'true' && 'success' || 'skipped') }}
     runs-on: ${{ vars.FORGE_POOL_LABELS != '' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-latest' }}
     environment: pypi
     permissions:
@@ -73,7 +118,7 @@ jobs:
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
         name: download docstubs
         with:
-          name: docstubs
+          name: ${{ needs.plan.outputs.full == 'true' && 'docstubs' || 'docstubs-linux' }}
           path: docstubs
 
       - run: ./gg.cmd uv sync --config-setting regenerate_docstubs=false
@@ -87,18 +132,11 @@ jobs:
       # ideally this should be run with the rest of the pytest tests in the validation workflow,
       # but they depend on the docstubs generated in the previous job
       - name: validate docstubs
-        run: uv run pnpm run test-python -m needs_all_docstubs
+        # the Windows-only docstub test needs the Windows docstubs, which only full runs generate
+        run: uv run pnpm run test-python -m needs_all_docstubs ${{ needs.plan.outputs.full != 'true' && '--deselect tests/test_generate_docstubs.py::test_windows_only_docstring' || '' }}
 
       - id: current-version
         run: echo "PYRIGHTER_VERSION=$(uv run python -c 'from build.py_old.version import get_pyrighter;print(get_pyrighter())')" >> "$GITHUB_OUTPUT"
-
-      - name: check whether this pyrighter version is already on PyPI
-        id: version-exists
-        if: github.ref == 'refs/heads/main'
-        continue-on-error: true
-        run: curl --fail --silent --output /dev/null "https://pypi.org/pypi/pyrighter/${PYRIGHTER_VERSION}/json"
-        env:
-          PYRIGHTER_VERSION: ${{ steps.current-version.outputs.PYRIGHTER_VERSION }}
 
       - name: build package - pypi
         run: uv build --config-setting regenerate_docstubs=false
@@ -112,7 +150,7 @@ jobs:
           path: dist
 
       - name: publish wheel to GitHub Releases
-        if: github.ref == 'refs/heads/main'
+        if: needs.plan.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           PYRIGHTER_VERSION: ${{ steps.current-version.outputs.PYRIGHTER_VERSION }}
@@ -130,5 +168,5 @@ jobs:
 
       - name: publish package - pypi (trusted publishing)
         # publishes only from main, and only when pyrighterVersion.json names a version PyPI does not have yet
-        if: github.ref == 'refs/heads/main' && steps.version-exists.outcome == 'failure'
+        if: needs.plan.outputs.publish == 'true'
         run: uv publish --trusted-publishing always
