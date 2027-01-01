@@ -10,6 +10,7 @@ import { Uri } from './common/uri/uri';
 import { changes, digest, InputJournal } from './inputJournal';
 import { WARM_WORKER_BACKLOG_MS } from './pyrighterThreads';
 import { takeSpareWorkers } from './spareWorkers';
+import { getStartHints, InterpreterAnswers, saveStartHints } from './startHints';
 import { CheckReport, PoolSetup, WorkerPool } from './workerPool';
 
 /** How one request schedules its work. */
@@ -83,6 +84,7 @@ export class PersistentAnalysis {
         temp: RealTempFile,
         output: StandardConsole,
         scheduler: Scheduler,
+        interpreter: InterpreterAnswers,
         report: (diagnostics: readonly FileDiagnostics[], count: number) => number
     ): Promise<number> {
         const program = service.backgroundAnalysisProgram.program;
@@ -170,8 +172,13 @@ export class PersistentAnalysis {
         if (status > 1 || !journal.valid || (active && !active.journal.valid)) {
             this.clear();
             this._ledger = undefined;
-        } else if (ledger.isDirty) {
-            this._unsaved = () => store.save(ledgerKey, ledger);
+        } else if (ledger.isDirty || getStartHints()?.stale) {
+            this._unsaved = () => {
+                if (ledger.isDirty) {
+                    store.save(ledgerKey, ledger);
+                }
+                saveStartHints(ledger.outline(subjects.map((subject) => subject.file)), interpreter);
+            };
         }
         if (this._live?.service !== service) {
             service.dispose();
@@ -195,7 +202,8 @@ export class PersistentAnalysis {
         }
         if (count) {
             if (!this._pool) {
-                this._pool = new WorkerPool(scheduler.setup(active.temp), count);
+                const wanted = new Set(selected.map((subject) => subject.file));
+                this._pool = new WorkerPool(scheduler.setup(active.temp), count, (file) => wanted.has(file));
             } else {
                 if (!active.pooled) {
                     this._pool.configure(scheduler.setup(active.temp));
