@@ -141,6 +141,16 @@ describe('check ledger', () => {
         expect(fixture.missing(ledger, ['c.py'], 'other')).toEqual(['c.py']);
     });
 
+    test('the outline lists costs and dependencies within the project', () => {
+        const outline = ledger.outline(files.map((file) => fixture.file(file)));
+        expect(outline).toEqual([
+            [fixture.file('a.py'), 10, [1]],
+            [fixture.file('b.py'), 10, []],
+            [fixture.file('c.py'), 10, []],
+        ]);
+        expect(ledger.outline([fixture.file('new.py')])).toEqual([[fixture.file('new.py'), 0, []]]);
+    });
+
     test('verdicts move to another checkout and damage is a miss', () => {
         const key = 'a'.repeat(64);
         new LedgerStore(fixture.cache, fixture.root).save(key, ledger);

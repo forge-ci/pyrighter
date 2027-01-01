@@ -13,6 +13,7 @@ import time
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from enum import Enum
+from importlib.util import find_spec, module_from_spec, spec_from_file_location
 from io import BytesIO
 from multiprocessing import AuthenticationError
 from multiprocessing.connection import Client, Listener
@@ -26,6 +27,7 @@ from nodejs_wheel.executable import ROOT_DIR
 if TYPE_CHECKING:
     from collections.abc import Generator
     from multiprocessing.connection import Connection as UnixConnection, PipeConnection
+    from types import ModuleType
 
     from pyrighter._vendor.running_process.broker_v2 import Service
 
@@ -332,6 +334,31 @@ def _exclusive(path: Path) -> Generator[None, None, None]:
         yield
 
 
+def _daemon_launcher() -> ModuleType:
+    """
+    Load `running_process.daemon` by itself.
+
+    It only needs the standard library. Importing the package also loads its terminal and process
+    monitoring support, which takes longer than everything else in this process.
+
+    Raises:
+        ImportError: running-process is missing or has another layout.
+
+    """
+    package = find_spec("running_process")
+    if package is None or package.origin is None:
+        raise ImportError("running-process is not installed")
+    name = "running_process.daemon"
+    spec = spec_from_file_location(name, Path(package.origin).with_name("daemon.py"))
+    if spec is None or spec.loader is None:
+        raise ImportError("running-process has no daemon module")
+    module = module_from_spec(spec)
+    # Dataclasses look up their module while it runs.
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
 def _bootstrap(path: Path, args: list[str], callback: Listener, key: bytes) -> _Endpoint:
     # running-process records the launch environment in a sidecar. Only
     # pass paths needed to locate the runtime and the Python interpreter.
@@ -348,12 +375,10 @@ def _bootstrap(path: Path, args: list[str], callback: Listener, key: bytes) -> _
         "LD_LIBRARY_PATH",
         "DYLD_LIBRARY_PATH",
     }
-    from running_process.daemon import spawn_daemon  # ruff: ignore[import-outside-top-level] cold path only
-
     # Each trampoline has its own private runtime, including racing launches.
     name = "pyrighter-" + secrets.token_hex(12)
     with _restricted_process(allowed):
-        _ = spawn_daemon(
+        _ = _daemon_launcher().spawn_daemon(
             [sys.executable, "-I", "-m", "pyrighter._broker", str(path), name],
             name=name,
             cwd=Path.cwd(),

@@ -58,12 +58,7 @@ export class TyParityChecker extends ParseTreeWalker {
         const environment = _fileInfo.executionEnvironment;
         const isAllPlatforms = !environment.pythonPlatform || environment.pythonPlatform === 'All';
         if (isAllPlatforms && hostPlatform && this._rules.reportPlatformSpecificMember !== 'none') {
-            this._platform = new PlatformAvailability(
-                _evaluator,
-                environment,
-                hostPlatform,
-                _fileInfo.definedConstants
-            );
+            this._platform = new PlatformAvailability(_evaluator, hostPlatform);
         }
     }
 
