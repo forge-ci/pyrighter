@@ -715,6 +715,11 @@
       "title": "Controls reporting of methods and frozen dataclass fields that override a writable attribute (pyrighter)",
       "default": "none"
     },
+    "reportDynamicAttributeAccess": {
+      "$ref": "#/definitions/diagnostic",
+      "title": "Controls reporting of attribute access through a string: getattr, setattr, monkeypatch.setattr and mock.patch (pyrighter)",
+      "default": "none"
+    },
     "reportEmptyAbstractUsage": {
       "$ref": "#/definitions/diagnostic",
       "title": "Controls reporting of attempted instantiation of an empty abstract class",
@@ -1202,6 +1207,9 @@
     },
     "reportReadOnlyOverride": {
       "$ref": "#/definitions/reportReadOnlyOverride"
+    },
+    "reportDynamicAttributeAccess": {
+      "$ref": "#/definitions/reportDynamicAttributeAccess"
     },
     "pyrighterRules": {
       "$ref": "#/definitions/diagnostic",
@@ -1742,6 +1750,9 @@
           },
           "reportReadOnlyOverride": {
             "$ref": "#/definitions/reportReadOnlyOverride"
+          },
+          "reportDynamicAttributeAccess": {
+            "$ref": "#/definitions/reportDynamicAttributeAccess"
           },
           "extraPaths": {
             "$ref": "#/definitions/extraPaths"
