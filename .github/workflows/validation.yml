@@ -39,8 +39,9 @@ jobs:
       - name: typescript typecheck
         run: pnpm run typecheck
 
+      # pyrighter: audit only this repo's workflows. `_vender/` is another repo's code and its actions never run here
       - name: zizmor
-        run: uv run zizmor . --persona=auditor
+        run: uv run zizmor .github --persona=auditor
 
       - run: pnpm run check
 
