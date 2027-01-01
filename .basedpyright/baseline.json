@@ -3454,10 +3454,42 @@
                 }
             },
             {
+                "code": "reportDynamicAttributeAccess",
+                "range": {
+                    "startColumn": 18,
+                    "endColumn": 24,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportDynamicAttributeAccess",
+                "range": {
+                    "startColumn": 18,
+                    "endColumn": 24,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportDynamicAttributeAccess",
+                "range": {
+                    "startColumn": 18,
+                    "endColumn": 24,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportPrivateUsage",
                 "range": {
                     "startColumn": 32,
                     "endColumn": 48,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportDynamicAttributeAccess",
+                "range": {
+                    "startColumn": 19,
+                    "endColumn": 25,
                     "lineCount": 1
                 }
             },
@@ -3514,6 +3546,30 @@
                 "range": {
                     "startColumn": 32,
                     "endColumn": 35,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportDynamicAttributeAccess",
+                "range": {
+                    "startColumn": 18,
+                    "endColumn": 24,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportDynamicAttributeAccess",
+                "range": {
+                    "startColumn": 18,
+                    "endColumn": 24,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportDynamicAttributeAccess",
+                "range": {
+                    "startColumn": 18,
+                    "endColumn": 24,
                     "lineCount": 1
                 }
             },
@@ -3606,6 +3662,38 @@
                 }
             },
             {
+                "code": "reportDynamicAttributeAccess",
+                "range": {
+                    "startColumn": 18,
+                    "endColumn": 24,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportDynamicAttributeAccess",
+                "range": {
+                    "startColumn": 18,
+                    "endColumn": 24,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportDynamicAttributeAccess",
+                "range": {
+                    "startColumn": 18,
+                    "endColumn": 24,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportDynamicAttributeAccess",
+                "range": {
+                    "startColumn": 18,
+                    "endColumn": 24,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportUnknownLambdaType",
                 "range": {
                     "startColumn": 70,
@@ -3622,10 +3710,26 @@
                 }
             },
             {
+                "code": "reportDynamicAttributeAccess",
+                "range": {
+                    "startColumn": 18,
+                    "endColumn": 24,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportPrivateLocalImportUsage",
                 "range": {
                     "startColumn": 35,
                     "endColumn": 45,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportDynamicAttributeAccess",
+                "range": {
+                    "startColumn": 19,
+                    "endColumn": 25,
                     "lineCount": 1
                 }
             },
@@ -3686,6 +3790,14 @@
                 }
             },
             {
+                "code": "reportDynamicAttributeAccess",
+                "range": {
+                    "startColumn": 19,
+                    "endColumn": 25,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportPrivateLocalImportUsage",
                 "range": {
                     "startColumn": 36,
@@ -3718,6 +3830,38 @@
                 }
             },
             {
+                "code": "reportDynamicAttributeAccess",
+                "range": {
+                    "startColumn": 18,
+                    "endColumn": 24,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportDynamicAttributeAccess",
+                "range": {
+                    "startColumn": 18,
+                    "endColumn": 24,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportDynamicAttributeAccess",
+                "range": {
+                    "startColumn": 18,
+                    "endColumn": 24,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportDynamicAttributeAccess",
+                "range": {
+                    "startColumn": 18,
+                    "endColumn": 24,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportPrivateUsage",
                 "range": {
                     "startColumn": 31,
@@ -3738,6 +3882,14 @@
                 "range": {
                     "startColumn": 25,
                     "endColumn": 41,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportDynamicAttributeAccess",
+                "range": {
+                    "startColumn": 19,
+                    "endColumn": 25,
                     "lineCount": 1
                 }
             },
@@ -3798,6 +3950,38 @@
                 }
             },
             {
+                "code": "reportDynamicAttributeAccess",
+                "range": {
+                    "startColumn": 18,
+                    "endColumn": 24,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportDynamicAttributeAccess",
+                "range": {
+                    "startColumn": 18,
+                    "endColumn": 24,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportDynamicAttributeAccess",
+                "range": {
+                    "startColumn": 18,
+                    "endColumn": 24,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportDynamicAttributeAccess",
+                "range": {
+                    "startColumn": 18,
+                    "endColumn": 24,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportUnknownLambdaType",
                 "range": {
                     "startColumn": 37,
@@ -3846,10 +4030,10 @@
                 }
             },
             {
-                "code": "reportPrivateUsage",
+                "code": "reportDynamicAttributeAccess",
                 "range": {
-                    "startColumn": 41,
-                    "endColumn": 63,
+                    "startColumn": 19,
+                    "endColumn": 25,
                     "lineCount": 1
                 }
             },
@@ -3858,6 +4042,38 @@
                 "range": {
                     "startColumn": 41,
                     "endColumn": 63,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportDynamicAttributeAccess",
+                "range": {
+                    "startColumn": 19,
+                    "endColumn": 25,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportPrivateUsage",
+                "range": {
+                    "startColumn": 41,
+                    "endColumn": 63,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportDynamicAttributeAccess",
+                "range": {
+                    "startColumn": 18,
+                    "endColumn": 24,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportDynamicAttributeAccess",
+                "range": {
+                    "startColumn": 18,
+                    "endColumn": 24,
                     "lineCount": 1
                 }
             },
@@ -3882,6 +4098,22 @@
                 "range": {
                     "startColumn": 12,
                     "endColumn": 35,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportDynamicAttributeAccess",
+                "range": {
+                    "startColumn": 18,
+                    "endColumn": 24,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportDynamicAttributeAccess",
+                "range": {
+                    "startColumn": 18,
+                    "endColumn": 24,
                     "lineCount": 1
                 }
             },
@@ -3934,6 +4166,62 @@
                 }
             },
             {
+                "code": "reportDynamicAttributeAccess",
+                "range": {
+                    "startColumn": 18,
+                    "endColumn": 24,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportDynamicAttributeAccess",
+                "range": {
+                    "startColumn": 18,
+                    "endColumn": 24,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportDynamicAttributeAccess",
+                "range": {
+                    "startColumn": 18,
+                    "endColumn": 24,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportDynamicAttributeAccess",
+                "range": {
+                    "startColumn": 18,
+                    "endColumn": 24,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportDynamicAttributeAccess",
+                "range": {
+                    "startColumn": 18,
+                    "endColumn": 24,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportDynamicAttributeAccess",
+                "range": {
+                    "startColumn": 18,
+                    "endColumn": 24,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportDynamicAttributeAccess",
+                "range": {
+                    "startColumn": 18,
+                    "endColumn": 24,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportUnusedParameter",
                 "range": {
                     "startColumn": 12,
@@ -3978,6 +4266,22 @@
                 "range": {
                     "startColumn": 12,
                     "endColumn": 23,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportDynamicAttributeAccess",
+                "range": {
+                    "startColumn": 18,
+                    "endColumn": 24,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportDynamicAttributeAccess",
+                "range": {
+                    "startColumn": 18,
+                    "endColumn": 24,
                     "lineCount": 1
                 }
             },
@@ -4042,6 +4346,22 @@
                 "range": {
                     "startColumn": 12,
                     "endColumn": 23,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportDynamicAttributeAccess",
+                "range": {
+                    "startColumn": 18,
+                    "endColumn": 24,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportDynamicAttributeAccess",
+                "range": {
+                    "startColumn": 18,
+                    "endColumn": 24,
                     "lineCount": 1
                 }
             },
@@ -7886,6 +8206,14 @@
                 "range": {
                     "startColumn": 8,
                     "endColumn": 15,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportDynamicAttributeAccess",
+                "range": {
+                    "startColumn": 15,
+                    "endColumn": 26,
                     "lineCount": 1
                 }
             }

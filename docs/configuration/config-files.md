@@ -314,6 +314,10 @@ The following settings allow more fine grained control over the **typeCheckingMo
 
 - <a name="reportSelfClsDefault"></a> **reportSelfClsDefault** [boolean or string, optional]: Generate or suppress diagnostics for a class or instance method having a default value for the first parameter.
 
+### pyrighter exclusive settings
+
+- <a name="reportDynamicAttributeAccess"></a> **reportDynamicAttributeAccess** [boolean or string, optional]: Generate or suppress diagnostics for attributes that are read, written or replaced through a string: `getattr`, `setattr`, `delattr`, `hasattr`, `operator.attrgetter`, `object.__setattr__`, `monkeypatch.setattr`, `mock.patch` and `mock.patch.object`. The default value for this setting is `"error"`, in production code and tests.
+
 ## Execution Environment Options
 Pyright allows multiple “execution environments” to be defined for different portions of your source tree. For example, a subtree may be designed to run with different import search paths or a different version of the python interpreter than the rest of the source base.
 
