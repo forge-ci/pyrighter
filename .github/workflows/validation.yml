@@ -31,7 +31,10 @@ jobs:
       - name: add gg aliases to PATH
         run: realpath ./gg >> $GITHUB_PATH
 
+      # pyrighter: forge runners point uv at a mirror, and `--locked` rejects a lockfile that names another index
       - run: uv sync --locked
+        env:
+          UV_DEFAULT_INDEX: https://pypi.org/simple
 
       - name: typescript typecheck
         run: pnpm run typecheck
