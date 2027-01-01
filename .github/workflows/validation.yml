@@ -1,13 +1,19 @@
 name: 'Validation'
 
+# pyrighter: PRs test on Linux only. macOS and Windows run in the nightly and, through `workflow_call`, before
+# every release in auto-release.yml (see PYRIGHTER_PATCHES.md).
 on:
   pull_request:
     branches: [main]
+  schedule:
+    - cron: '23 9 * * *'
+  workflow_dispatch:
+  workflow_call:
 
 permissions: {}
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: validation-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -15,7 +21,7 @@ env:
 
 jobs:
   static_checks:
-    runs-on: ${{ github.event.pull_request.head.repo.full_name == github.repository && vars.FORGE_POOL_LABELS != '' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.FORGE_POOL_LABELS != '' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -54,10 +60,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest, ubuntu-latest]
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["macos-latest", "windows-latest", "ubuntu-latest"]') }}
 
     name: Test ${{ matrix.os }}
-    runs-on: ${{ matrix.os == 'ubuntu-latest' && github.event.pull_request.head.repo.full_name == github.repository && vars.FORGE_POOL_LABELS != '' && fromJSON(vars.FORGE_POOL_LABELS) || matrix.os }}
+    runs-on: ${{ matrix.os == 'ubuntu-latest' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.FORGE_POOL_LABELS != '' && fromJSON(vars.FORGE_POOL_LABELS) || matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -110,11 +116,20 @@ jobs:
         working-directory: packages/pyright-internal
 
   required:
-    runs-on: ${{ github.event.pull_request.head.repo.full_name == github.repository && vars.FORGE_POOL_LABELS != '' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.FORGE_POOL_LABELS != '' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-latest' }}
     name: Required
     needs:
       - static_checks
       - tests
+    # a skipped required check counts as passing, so this job always runs and fails unless every need succeeded
+    if: ${{ always() }}
 
     steps:
-      - run: echo All required jobs succeeded.
+      - name: check that every required job succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "results: ${RESULTS}"
+          for result in ${RESULTS}; do
+            [ "${result}" = success ] || exit 1
+          done
