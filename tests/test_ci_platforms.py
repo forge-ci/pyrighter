@@ -1,4 +1,4 @@
-"""pyrighter: macOS and Windows runners stay off PRs and ordinary pushes, and releases wait for them."""
+"""pyrighter: macOS and Windows runners stay off PRs and pushes, and releases wait for them."""
 
 from __future__ import annotations
 
@@ -22,11 +22,12 @@ class Workflow(TypedDict):
 def workflow(name: str) -> Workflow:
     text = Path(".github/workflows", name).read_text(encoding="utf-8")
     # `BaseLoader` keeps the `on` key a string
-    return cast("Workflow", load(text, Loader=BaseLoader))  # noqa: S506
+    return cast("Workflow", load(text, Loader=BaseLoader))
 
 
 def test_pull_requests_test_on_linux_only():
-    os_expression = workflow("validation.yml")["jobs"]["tests"]["strategy"]["matrix"]["os"]
+    strategy = workflow("validation.yml")["jobs"]["tests"].get("strategy", {})
+    os_expression = strategy["matrix"]["os"]
     assert """github.event_name == 'pull_request' && '["ubuntu-latest"]'""" in os_expression
 
 
@@ -44,5 +45,5 @@ def test_required_cannot_be_skipped():
 
 def test_publishing_waits_for_the_platform_tests():
     jobs = workflow("auto-release.yml")["jobs"]
-    assert jobs["platform-tests"]["uses"].endswith("/.github/workflows/validation.yml")
-    assert "platform-tests" in jobs["build-and-release"]["needs"]
+    assert jobs["platform-tests"].get("uses", "").endswith("/.github/workflows/validation.yml")
+    assert "platform-tests" in jobs["build-and-release"].get("needs", [])
