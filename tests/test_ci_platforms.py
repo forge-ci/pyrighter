@@ -3,15 +3,15 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TypedDict, cast
+from typing import NotRequired, TypedDict, cast
 
 from yaml import BaseLoader, load
 
 
-class Job(TypedDict, total=False):
-    needs: str | list[str]
-    uses: str
-    strategy: dict[str, dict[str, str]]
+class Job(TypedDict):
+    needs: NotRequired[str | list[str]]
+    uses: NotRequired[str]
+    strategy: NotRequired[dict[str, dict[str, str]]]
 
 
 class Workflow(TypedDict):
@@ -26,7 +26,8 @@ def workflow(name: str) -> Workflow:
 
 
 def test_pull_requests_test_on_linux_only():
-    os_expression = workflow("validation.yml")["jobs"]["tests"]["strategy"]["matrix"]["os"]
+    strategy = workflow("validation.yml")["jobs"]["tests"].get("strategy", {})
+    os_expression = strategy["matrix"]["os"]
     assert """github.event_name == 'pull_request' && '["ubuntu-latest"]'""" in os_expression
 
 
@@ -44,5 +45,5 @@ def test_required_cannot_be_skipped():
 
 def test_publishing_waits_for_the_platform_tests():
     jobs = workflow("auto-release.yml")["jobs"]
-    assert jobs["platform-tests"]["uses"].endswith("/.github/workflows/validation.yml")
-    assert "platform-tests" in jobs["build-and-release"]["needs"]
+    assert jobs["platform-tests"].get("uses", "").endswith("/.github/workflows/validation.yml")
+    assert "platform-tests" in jobs["build-and-release"].get("needs", [])

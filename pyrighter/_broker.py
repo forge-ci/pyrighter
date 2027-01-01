@@ -25,7 +25,7 @@ from typing import IO, TYPE_CHECKING, cast
 from nodejs_wheel.executable import ROOT_DIR
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
+    from collections.abc import Callable, Generator
     from multiprocessing.connection import Connection as UnixConnection, PipeConnection
     from types import ModuleType
 
@@ -378,7 +378,8 @@ def _bootstrap(path: Path, args: list[str], callback: Listener, key: bytes) -> _
     # Each trampoline has its own private runtime, including racing launches.
     name = "pyrighter-" + secrets.token_hex(12)
     with _restricted_process(allowed):
-        _ = _daemon_launcher().spawn_daemon(
+        spawn = cast("Callable[..., object]", _daemon_launcher().spawn_daemon)
+        _ = spawn(
             [sys.executable, "-I", "-m", "pyrighter._broker", str(path), name],
             name=name,
             cwd=Path.cwd(),

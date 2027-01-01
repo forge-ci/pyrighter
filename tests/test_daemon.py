@@ -290,9 +290,11 @@ def test_early_workers_match_fresh_analysis(project: Workspace, monkeypatch: pyt
     def check() -> tuple[int, object]:
         result = project.cli("--outputjson", ".")
         project.stop()
-        report = json.loads(result.stdout)
-        found = sorted(json.dumps(item, sort_keys=True) for item in report["generalDiagnostics"])
-        return result.returncode, (report["summary"]["filesAnalyzed"], found)
+        report = cast("dict[str, object]", json.loads(result.stdout))
+        diagnostics = cast("list[object]", report["generalDiagnostics"])
+        found = sorted(json.dumps(item, sort_keys=True) for item in diagnostics)
+        summary = cast("dict[str, object]", report["summary"])
+        return result.returncode, (summary["filesAnalyzed"], found)
 
     for number, step in enumerate(steps):
         for name, text in step.items():
