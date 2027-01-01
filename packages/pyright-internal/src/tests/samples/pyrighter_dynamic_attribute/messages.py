@@ -35,3 +35,16 @@ def undeclared(run: Run, name: str, both: Run | Job, anything: Any) -> None:
     getattr(anything, "name")
     getattr(Run, "name")
     getattr(os, "killpg", None)
+
+
+def around(run: Run) -> None:
+    run.__dict__["name"]
+    run.__dict__["name"] = "b"
+    del vars(run)["name"]
+    "name" in vars(run)
+    run.__dict__.get("name")
+    fields = vars(run)
+    fields["name"]
+    run.__dict__["nome"]
+    run.__dict__.pop("name")
+    Run.__dict__["kind"]

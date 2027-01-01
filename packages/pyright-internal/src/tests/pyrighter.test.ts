@@ -165,6 +165,13 @@ test('reportDynamicAttributeAccess: getattr, setattr and string-named patching',
     });
 });
 
+test('reportDynamicAttributeAccess: __dict__, vars() and the methods behind getattr and setattr', () => {
+    const rules = [DiagnosticRule.reportDynamicAttributeAccess];
+    const sample = 'pyrighter_dynamic_attribute/bypasses.py';
+    validateResultsButBased(analyzeWithRules(sample, rules), { errors: expectedFromMarkers(sample) });
+    validateResultsButBased(analyzeWithRules('pyrighter_dynamic_attribute/bypasses_allowed.py', rules), { errors: [] });
+});
+
 test('reportDynamicAttributeAccess agrees with the soldr lint on its samples', () => {
     // Copied from forge-ci/soldr, tests/fixtures/dynamic_attribute_samples.json.
     const file = path.join(__dirname, 'samples', 'pyrighter_dynamic_attribute', 'soldr_samples.json');
@@ -212,6 +219,15 @@ test('reportDynamicAttributeAccess names the declared field', () => {
         undefined,
         undefined,
         undefined,
+        undefined,
+        undefined,
+        undefined,
+        'run.name',
+        'run.name = ...',
+        'del run.name',
+        'run.name',
+        'run.name',
+        'run.name',
         undefined,
         undefined,
         undefined,
