@@ -8,7 +8,6 @@
  */
 
 import * as fs from 'fs';
-import * as os from 'os';
 import * as path from 'path';
 
 import * as platformAvailability from '../analyzer/platformAvailability';
@@ -178,7 +177,8 @@ test('reportDynamicAttributeAccess agrees with the soldr lint on its samples', (
     const samples: { bad: { source: string }[]; good: { source: string }[] } = JSON.parse(
         fs.readFileSync(file, 'utf8')
     );
-    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pyrighter-samples-'));
+    // Not os.tmpdir(): on GitHub's Windows machines that is another drive, which no relative path can reach.
+    const directory = fs.mkdtempSync(path.join(__dirname, 'pyrighter-samples-'));
     const samplesFolder = path.join(__dirname, 'samples');
     const write = (source: string, name: string) => {
         fs.writeFileSync(path.join(directory, name), source);
