@@ -462,6 +462,7 @@ export interface DiagnosticRuleSet {
     reportModuleAttributeReassignment: DiagnosticLevel;
     reportUninitializedAugmentedAttribute: DiagnosticLevel;
     reportReadOnlyOverride: DiagnosticLevel;
+    reportDynamicAttributeAccess: DiagnosticLevel;
     allowedUntypedLibraries: string[];
 }
 
@@ -520,6 +521,7 @@ export const pyrighterAntiHazardRules: readonly DiagnosticRule[] = [
     DiagnosticRule.reportModuleAttributeReassignment,
     DiagnosticRule.reportUninitializedAugmentedAttribute,
     DiagnosticRule.reportReadOnlyOverride,
+    DiagnosticRule.reportDynamicAttributeAccess,
 ];
 
 export function cloneDiagnosticRuleSet(diagSettings: DiagnosticRuleSet): DiagnosticRuleSet {
@@ -680,6 +682,7 @@ export function getDiagLevelDiagnosticRules() {
         DiagnosticRule.reportModuleAttributeReassignment,
         DiagnosticRule.reportUninitializedAugmentedAttribute,
         DiagnosticRule.reportReadOnlyOverride,
+        DiagnosticRule.reportDynamicAttributeAccess,
     ];
 }
 
@@ -846,6 +849,7 @@ export function getOffDiagnosticRuleSet(): DiagnosticRuleSet {
         reportModuleAttributeReassignment: 'none',
         reportUninitializedAugmentedAttribute: 'none',
         reportReadOnlyOverride: 'none',
+        reportDynamicAttributeAccess: 'none',
         allowedUntypedLibraries: [],
     };
 
@@ -993,6 +997,7 @@ export function getBasicDiagnosticRuleSet(): DiagnosticRuleSet {
         reportModuleAttributeReassignment: 'none',
         reportUninitializedAugmentedAttribute: 'none',
         reportReadOnlyOverride: 'none',
+        reportDynamicAttributeAccess: 'none',
         reportEmptyAbstractUsage: 'none',
         allowedUntypedLibraries: [],
     };
@@ -1141,6 +1146,7 @@ export function getStandardDiagnosticRuleSet(): DiagnosticRuleSet {
         reportModuleAttributeReassignment: 'none',
         reportUninitializedAugmentedAttribute: 'none',
         reportReadOnlyOverride: 'none',
+        reportDynamicAttributeAccess: 'none',
         reportEmptyAbstractUsage: 'none',
         allowedUntypedLibraries: [],
     };
@@ -1288,6 +1294,7 @@ export const getRecommendedDiagnosticRuleSet = (): DiagnosticRuleSet => ({
     reportModuleAttributeReassignment: 'none',
     reportUninitializedAugmentedAttribute: 'none',
     reportReadOnlyOverride: 'none',
+    reportDynamicAttributeAccess: 'none',
     reportEmptyAbstractUsage: 'warning',
     allowedUntypedLibraries: [],
 });
@@ -1432,6 +1439,7 @@ export const getAllDiagnosticRuleSet = (): DiagnosticRuleSet => ({
     reportModuleAttributeReassignment: 'none',
     reportUninitializedAugmentedAttribute: 'none',
     reportReadOnlyOverride: 'none',
+    reportDynamicAttributeAccess: 'none',
     reportEmptyAbstractUsage: 'error',
     allowedUntypedLibraries: [],
 });
@@ -1577,6 +1585,7 @@ export function getStrictDiagnosticRuleSet(): DiagnosticRuleSet {
         reportModuleAttributeReassignment: 'none',
         reportUninitializedAugmentedAttribute: 'none',
         reportReadOnlyOverride: 'none',
+        reportDynamicAttributeAccess: 'none',
         reportEmptyAbstractUsage: 'none',
         allowedUntypedLibraries: [],
     };
@@ -1629,6 +1638,7 @@ export const getPyrighterDiagnosticRuleSet = (): DiagnosticRuleSet => ({
     reportModuleAttributeReassignment: 'error',
     reportUninitializedAugmentedAttribute: 'error',
     reportReadOnlyOverride: 'error',
+    reportDynamicAttributeAccess: 'error',
 });
 
 export const allTypeCheckingModes = ['off', 'basic', 'standard', 'strict', 'recommended', 'all', 'pyrighter'] as const;

@@ -8,6 +8,7 @@
  */
 
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 
 import * as platformAvailability from '../analyzer/platformAvailability';
@@ -28,6 +29,7 @@ import { normalizeSlashes } from '../common/pathUtils';
 import { RealTempFile } from '../common/realFileSystem';
 import { createServiceProvider } from '../common/serviceProviderExtensions';
 import { Uri } from '../common/uri/uri';
+import { UriEx } from '../common/uri/uriUtils';
 import {
     DEFAULT_MAX_THREADS,
     isSmallProject,
@@ -64,6 +66,7 @@ const pyrighterRules: DiagnosticRule[] = [
     DiagnosticRule.reportModuleAttributeReassignment,
     DiagnosticRule.reportUninitializedAugmentedAttribute,
     DiagnosticRule.reportReadOnlyOverride,
+    DiagnosticRule.reportDynamicAttributeAccess,
 ];
 
 function expectedFromMarkers(sample: string) {
@@ -80,8 +83,8 @@ function expectedFromMarkers(sample: string) {
     return expected;
 }
 
-function analyzeWithRules(sample: string, rules: DiagnosticRule[], extraSamples: string[] = []) {
-    const configOptions = new ConfigOptions(Uri.empty());
+function analyzeWithRules(sample: string, rules: DiagnosticRule[], extraSamples: string[] = [], root = Uri.empty()) {
+    const configOptions = new ConfigOptions(root);
     configOptions.diagnosticRuleSet.enableTypeIgnoreComments = false;
     for (const rule of rules) {
         (configOptions.diagnosticRuleSet as any)[rule] = 'error';
@@ -149,6 +152,86 @@ test('ty parity: diagnostics that ty reports and pyright does not', () => {
     } finally {
         hostPlatform.mockRestore();
     }
+});
+
+test('reportDynamicAttributeAccess: getattr, setattr and string-named patching', () => {
+    const rules = [DiagnosticRule.reportDynamicAttributeAccess];
+    const sample = 'pyrighter_dynamic_attribute/forms.py';
+    // The folder is the project, so its `pytest_mock` has the module name of the real one.
+    const root = UriEx.file(path.join(__dirname, 'samples', 'pyrighter_dynamic_attribute'));
+    validateResultsButBased(analyzeWithRules(sample, rules, [], root), { errors: expectedFromMarkers(sample) });
+    validateResultsButBased(analyzeWithRules('pyrighter_dynamic_attribute/allowed.py', rules, [], root), {
+        errors: [],
+    });
+});
+
+test('reportDynamicAttributeAccess: __dict__, vars() and the methods behind getattr and setattr', () => {
+    const rules = [DiagnosticRule.reportDynamicAttributeAccess];
+    const sample = 'pyrighter_dynamic_attribute/bypasses.py';
+    validateResultsButBased(analyzeWithRules(sample, rules), { errors: expectedFromMarkers(sample) });
+    validateResultsButBased(analyzeWithRules('pyrighter_dynamic_attribute/bypasses_allowed.py', rules), { errors: [] });
+});
+
+test('reportDynamicAttributeAccess agrees with the soldr lint on its samples', () => {
+    // Copied from forge-ci/soldr, tests/fixtures/dynamic_attribute_samples.json.
+    const file = path.join(__dirname, 'samples', 'pyrighter_dynamic_attribute', 'soldr_samples.json');
+    const samples: { bad: { source: string }[]; good: { source: string }[] } = JSON.parse(
+        fs.readFileSync(file, 'utf8')
+    );
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pyrighter-samples-'));
+    const samplesFolder = path.join(__dirname, 'samples');
+    const write = (source: string, name: string) => {
+        fs.writeFileSync(path.join(directory, name), source);
+        return path.relative(samplesFolder, path.join(directory, name));
+    };
+    const bad = samples.bad.map(({ source }, i) => write(source, `bad${i}.py`));
+    const good = samples.good.map(({ source }, i) => write(source, `good${i}.py`));
+    try {
+        const configOptions = new ConfigOptions(Uri.empty());
+        configOptions.diagnosticRuleSet.reportDynamicAttributeAccess = 'error';
+        const counts = typeAnalyzeSampleFiles([...bad, ...good], configOptions).map(
+            (result) =>
+                result.errors.filter((error) => error.getRule() === DiagnosticRule.reportDynamicAttributeAccess).length
+        );
+        const sources = [...samples.bad, ...samples.good].map(({ source }) => source);
+        expect(sources.map((source, i) => [source, counts[i]])).toEqual([
+            ...samples.bad.map(({ source }) => [source, 1]),
+            ...samples.good.map(({ source }) => [source, 0]),
+        ]);
+    } finally {
+        fs.rmSync(directory, { recursive: true });
+    }
+});
+
+test('reportDynamicAttributeAccess names the declared field', () => {
+    const [result] = analyzeWithRules('pyrighter_dynamic_attribute/messages.py', [
+        DiagnosticRule.reportDynamicAttributeAccess,
+    ]);
+    const hints = result.errors.map((error) => /use `(.*)`\.$/.exec(error.message)?.[1]);
+    expect(hints).toEqual([
+        'run.name',
+        'run.name = ...',
+        'del run.name',
+        'run.name',
+        'Run.kind',
+        'os.sep',
+        'make().name',
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        'run.name',
+        'run.name = ...',
+        'del run.name',
+        'run.name',
+        'run.name',
+        'run.name',
+        undefined,
+        undefined,
+        undefined,
+    ]);
 });
 
 test('Slice A: stringly-typed closed sets, fields, Enum .value/.name, Literal unions, StrEnum', () => {

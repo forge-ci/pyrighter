@@ -75,6 +75,7 @@ import {
 import { ModuleImport } from '../parser/parser';
 import { KeywordType, OperatorType } from '../parser/tokenizerTypes';
 import { AnalyzerFileInfo } from './analyzerFileInfo';
+import { DynamicAttributeChecker } from './dynamicAttributeChecker';
 import * as ParseTreeUtils from './parseTreeUtils';
 import { ParseTreeWalker } from './parseTreeWalker';
 import { getScopeForNode } from './scopeUtils';
@@ -330,6 +331,7 @@ export class PyrighterChecker extends ParseTreeWalker {
             return;
         }
         TyParityChecker.check(evaluator, fileInfo, moduleNode);
+        DynamicAttributeChecker.check(evaluator, fileInfo, moduleNode);
 
         const rules = fileInfo.diagnosticRuleSet;
         const hasRuntimeRule =

@@ -151,4 +151,5 @@ export enum DiagnosticRule {
     reportModuleAttributeReassignment = 'reportModuleAttributeReassignment',
     reportUninitializedAugmentedAttribute = 'reportUninitializedAugmentedAttribute',
     reportReadOnlyOverride = 'reportReadOnlyOverride',
+    reportDynamicAttributeAccess = 'reportDynamicAttributeAccess',
 }

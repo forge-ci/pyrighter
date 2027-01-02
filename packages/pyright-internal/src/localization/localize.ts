@@ -407,6 +407,16 @@ export namespace Localizer {
             );
         export const reportReadOnlyOverride = () =>
             new ParameterizedString<{ name: string; base: string }>(getRawString('Diagnostic.reportReadOnlyOverride'));
+        export const reportDynamicAttributeAccessDeclared = () =>
+            new ParameterizedString<{ form: string; type: string; name: string; access: string }>(
+                getRawString('Diagnostic.reportDynamicAttributeAccessDeclared')
+            );
+        export const reportDynamicAttributeAccessPatch = () =>
+            new ParameterizedString<{ form: string }>(getRawString('Diagnostic.reportDynamicAttributeAccessPatch'));
+        export const reportDynamicAttributeAccessRead = () =>
+            new ParameterizedString<{ form: string }>(getRawString('Diagnostic.reportDynamicAttributeAccessRead'));
+        export const reportDynamicAttributeAccessWrite = () =>
+            new ParameterizedString<{ form: string }>(getRawString('Diagnostic.reportDynamicAttributeAccessWrite'));
         export const codeTooComplexToAnalyze = () => getRawString('Diagnostic.codeTooComplexToAnalyze');
         export const collectionAliasInstantiation = () =>
             new ParameterizedString<{ type: string; alias: string }>(
